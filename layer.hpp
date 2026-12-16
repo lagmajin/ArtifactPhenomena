@@ -16,7 +16,7 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet"
 };
 enum class Alpha { Premultiplied, Straight };
 
@@ -33,13 +33,14 @@ public:
            !(c.fps>0 && c.fps<=10000) || c.stepsPerFrame<1)
             throw std::invalid_argument("invalid layer settings");
         if(name=="crystal" || name=="ink" || name=="reaction" || name=="phase" ||
-           name=="mycelium" || name=="peel"){
+           name=="mycelium" || name=="peel" || name=="magnet"){
             model=Model::Grid;
             auto effect=name=="crystal" ? Effect::Crystal :
                         name=="ink" ? Effect::Ink :
                         name=="phase" ? Effect::Phase :
                         name=="mycelium" ? Effect::Mycelium :
-                        name=="peel" ? Effect::Peel : Effect::Reaction;
+                        name=="peel" ? Effect::Peel :
+                        name=="magnet" ? Effect::Magnet : Effect::Reaction;
             grid.emplace(Config{effect,c.width,c.height,c.seed,c.stepsPerFrame},mask);
             return;
         }

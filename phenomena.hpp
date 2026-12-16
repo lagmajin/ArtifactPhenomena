@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace artifact {
-enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel };
+enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -192,6 +192,25 @@ class Simulation {
                     p.v=std::clamp(coverage,0.f,1.f);
                     break;
                 }
+                case Effect::Magnet: {
+                    // u is the surface height, v its vertical velocity. The
+                    // magnetic pressure grows with the height, gravity pulls
+                    // down and surface tension smooths curvature. Between the
+                    // unstable long waves and the smoothed short waves an
+                    // intermediate wavelength wins, so spikes self-organise on
+                    // the hex lattice.
+                    int side=y%2 ? r : l;
+                    visit(side+up); visit(side+down);
+                    float h=p.u, vel=p.v;
+                    // Grain perturbs the surface so the unstable wavelength
+                    // has something to amplify.
+                    float accel=.30f*h*(1.f-h)+.50f*du+.04f*(grain[i]-.5f)*h;
+                    vel=(vel+accel*.35f)*.965f;
+                    h=std::clamp(h+vel*.35f,0.f,1.f);
+                    p.u=h;
+                    p.v=vel;
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -223,6 +242,7 @@ public:
                        c.effect==Effect::Ink ? std::clamp(std::min(c.width,c.height)/20,4,96) :
                        c.effect==Effect::Mycelium ? std::clamp(std::min(c.width,c.height)/30,3,64) :
                        c.effect==Effect::Peel ? std::clamp(std::min(c.width,c.height)/24,3,64) :
+                       c.effect==Effect::Magnet ? std::clamp(std::min(c.width,c.height)/16,4,128) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
             if(c.effect==Effect::Phase){
@@ -251,6 +271,9 @@ public:
             } else if(c.effect==Effect::Peel){
                 // A flat film patch; the height builds as it peels.
                 initial[i]={0,a};
+            } else if(c.effect==Effect::Magnet){
+                // Raised pool with no initial velocity.
+                initial[i]={a,0};
             } else initial[i]={1-a,a};
         }
         state=next=initial;
@@ -283,6 +306,7 @@ public:
                 if(c.effect==Effect::Reaction) v*=2.6f;
                 if(c.effect==Effect::Mycelium) v=std::min(1.f,v*1.35f);
                 if(c.effect==Effect::Peel) v=std::clamp(v*(.82f+.18f*state[i].u),0.f,1.f);
+                if(c.effect==Effect::Magnet) v=std::clamp(state[i].u*1.4f,0.f,1.f);
                 float cold=0;
                 if(c.effect==Effect::Phase){
                     // Solid fraction. Freshly frozen ice near Tm is translucent;
