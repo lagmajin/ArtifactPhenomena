@@ -26,6 +26,8 @@ void main() {
     int hx[2] = int[2](side + up, side + down);
     for (int k = 0; k < 2; ++k) du += src.cells[hx[k]].x - c.x;
 
+    // Nutrient spreads more easily along the horizontal fibres.
+    du += .4 * ((src.cells[l].x - c.x) + (src.cells[r].x - c.x));
     int neighbours[6] = int[6](l, r, i + up, i + down, side + up, side + down);
     int tips = 0;
     for (int k = 0; k < 6; ++k) tips += src.cells[neighbours[k]].y > .05 ? 1 : 0;

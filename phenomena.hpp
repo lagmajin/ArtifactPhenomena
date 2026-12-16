@@ -162,6 +162,9 @@ class Simulation {
                     // as it consumes the nutrient.
                     int side=y%2 ? r : l;
                     visit(side+up); visit(side+down);
+                    // Nutrient spreads more easily along the horizontal
+                    // fibres, which orients the colony.
+                    du+=.4f*((state[l].u-p.u)+(state[r].u-p.u));
                     int neighbours[6]={l,r,i+up,i+down,side+up,side+down};
                     int tips=0;
                     for(int j:neighbours) tips+=state[j].v>.05f;
