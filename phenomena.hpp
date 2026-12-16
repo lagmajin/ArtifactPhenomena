@@ -93,11 +93,18 @@ class Simulation {
                     break;
                 }
                 case Effect::Crystal: {
-                    // Offset hex rows. Exposed tips receive more vapor.
+                    // Offset hex rows. The diagonal neighbours sit sqrt(2)
+                    // pixels away, so they carry half the diffusive weight of
+                    // the orthogonal ones: the lattice is metric-corrected
+                    // instead of treating every neighbour as equidistant.
+                    // Exposed tips receive more vapour.
                     int side=y%2 ? r : l;
-                    visit(side+up); visit(side+down);
+                    for(int j:{side+up,side+down}){
+                        du+=.5f*(state[j].u-p.u);
+                        frozen+=state[j].v>=1;
+                    }
                     if(p.v>=1) break;
-                    p.u+=.15f*du;
+                    p.u+=.18f*du;
                     if(frozen){
                         float deposit=p.u*(.42f+.22f*grain[i])/(frozen==2 ? 4.f : 1.f);
                         p.u-=deposit;
