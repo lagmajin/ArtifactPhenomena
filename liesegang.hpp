@@ -85,17 +85,24 @@ struct Liesegang {
                     // Distance to the band centre in band units.
                     float d = std::min(f, 1.f - f) - offset;
                     constexpr float sigma = .16f;
-                    float profile = std::exp(-(d * d) / (2 * sigma * sigma));
-                    // A thinner ring condenses halfway between the main bands.
+                    // Fade in as the front passes: a fresh band is broad and
+                    // diffuse, an aged one has sharpened.
+                    float age = smooth((outer - n) * 2.5f);
+                    float width = sigma * (1.25f - .25f * age);
+                    float q = std::abs(d) / width;
+                    // A flat-topped, sharp-edged band rather than a soft
+                    // Gaussian, as the precipitate aggregates.
+                    float profile = std::exp(-q * q * q * q);
+                    // A thinner ring condenses halfway between the main bands,
+                    // only after the front has passed that point.
                     float ds = f - .5f;
-                    float sub = secondary * std::exp(-(ds * ds) / (2 * .05f * .05f));
-                    // Fade in as the front passes and out with distance.
-                    float age = smooth((outer - n) * 2.5f + .4f);
+                    float sub = secondary * std::exp(-(ds * ds) / (2 * .05f * .05f))
+                              * smooth((outer - n - .5f) * 2.f);
                     float falloff = std::exp(-re / (side * decay));
                     // The gel traps the precipitate unevenly: some arcs of a
                     // band are missing, and the band is stronger in places.
                     float mottle = (noise(nx * 26.f, ny * 26.f, seed + 2) + 1.f) * .5f;
-                    float patch = .25f + .75f * smooth(mottle * 1.7f - .35f);
+                    float patch = smooth(mottle * 1.6f - .45f);
                     float angular = .75f + .25f * lobe;
                     tone = random(uint32_t(band) * 2246822519u + seed + 5);
                     intensity = std::max(profile, sub) * age * falloff * patch * angular;
@@ -103,7 +110,7 @@ struct Liesegang {
                 // The original drop and the advancing front glow faintly.
                 float core = std::exp(-(r * r) / (r0 * r0 * 1.7f));
                 float edge = std::exp(-((r - front) * (r - front)) / (2.f * 9.f * side * .01f))
-                           * .25f;
+                           * .12f;
                 float a = std::clamp(.85f * intensity + core + edge, 0.f, 1.f);
                 // Warm precipitate: darker rust in thin bands, gold where
                 // they pile up. Bands differ slightly in tone.
