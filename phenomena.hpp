@@ -8,7 +8,8 @@
 
 namespace artifact {
 enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation,
-                    Leidenfrost, Sintering, Granular, Paper, Electromigration };
+                    Leidenfrost, Sintering, Granular, Paper, Electromigration,
+                    Dendrite };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -339,6 +340,37 @@ class Simulation {
                     p.v=std::clamp(density+fl-fr+fu-fd+.08f*dv,0.f,1.f);
                     break;
                 }
+                case Effect::Dendrite: {
+                    // u is temperature, v the solid fraction. Growth is
+                    // confined to the interface and strongly four-fold
+                    // anisotropic, so a tip outruns its neighbours, splits
+                    // and sheds side branches while latent heat slows it.
+                    constexpr float Tm=.5f, half=.05f, latent=.50f, ambient=.30f;
+                    float T=p.u+du*.12f*(.7f+.6f*grain[i]);
+                    T+=.015f*(ambient-T);
+                    float phi=p.v;
+                    int solid=0;
+                    float nx=0, ny=0;
+                    auto inspect=[&](int j,int dx,int dy){
+                        if(state[j].v<.5f){ ++solid; nx+=dx; ny+=dy; }
+                    };
+                    inspect(l,-1,0); inspect(r,1,0);
+                    inspect(i+up,0,-1); inspect(i+down,0,1);
+                    bool interface=(phi>1e-4f && phi<.9999f) || (solid>0 && solid<4);
+                    if(interface){
+                        float aniso=solid ? 1.f+.55f*std::cos(4*std::atan2(ny,nx)) : 1.f;
+                        float tip=std::clamp((2.f-solid)/2.f,-.5f,1.f);
+                        float eq=T<=Tm-half ? 0.f : T>=Tm+half ? 1.f :
+                                 (T-(Tm-half))/(2*half);
+                        float rate=.05f*aniso*(.55f+.9f*tip)*(.6f+.8f*grain[i]);
+                        float d=std::clamp(eq-phi,-rate,rate);
+                        phi+=d;
+                        T-=latent*d;
+                    }
+                    p.u=std::clamp(T,0.f,1.f);
+                    p.v=std::clamp(phi,0.f,1.f);
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -357,7 +389,7 @@ public:
         for(int i=0;i<n;++i){
             int x=i%c.width, y=i/c.width;
             grain[i]=noise(i+c.seed);
-            if(c.effect==Effect::Phase){
+            if(c.effect==Effect::Phase || c.effect==Effect::Dendrite){
                 // Smooth heterogeneity so the front grows lobes, not white noise.
                 float s1=float((c.seed%628u))/100.f, s2=float((c.seed/7u%628u))/100.f;
                 grain[i]=std::clamp(.5f+.26f*std::sin(x*.021f+s1)*std::cos(y*.019f+s2)
@@ -374,6 +406,7 @@ public:
                        c.effect==Effect::Cavitation ? std::clamp(std::min(c.width,c.height)/24,3,64) :
                        c.effect==Effect::Leidenfrost ? std::clamp(std::min(c.width,c.height)/18,4,96) :
                        c.effect==Effect::Sintering ? std::clamp(std::min(c.width,c.height)/24,3,64) :
+                       c.effect==Effect::Dendrite ? 2 :
                        c.effect==Effect::Paper ? std::clamp(std::min(c.width,c.height)/6,6,160) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
@@ -390,9 +423,10 @@ public:
             }
             float a=mask.empty() ? float(spot) : std::clamp(mask[i],0.f,1.f);
             if(c.effect==Effect::Crystal) a=float(a>=.5f);
-            if(c.effect==Effect::Phase){
+            if(c.effect==Effect::Phase || c.effect==Effect::Dendrite){
                 // a is the initial solid fraction: cold solid in supercooled liquid.
-                float T=.36f-.09f*a+(grain[i]-.5f)*.05f;
+                float T=(c.effect==Effect::Dendrite ? .30f : .36f)-.09f*a
+                        +(grain[i]-.5f)*.05f;
                 initial[i]={std::clamp(T,0.f,1.f),1-a};
             } else if(c.effect==Effect::Ink){
                 // u starts empty: all pigment is mobile until it dries.
@@ -471,7 +505,7 @@ public:
                 if(c.effect==Effect::Leidenfrost)
                     v=std::clamp(v+.60f*state[i].u*(1.f-v),0.f,1.f);
                 float cold=0;
-                if(c.effect==Effect::Phase){
+                if(c.effect==Effect::Phase || c.effect==Effect::Dendrite){
                     // Solid fraction. Freshly frozen ice near Tm is translucent;
                     // older solid that cooled toward the ambient is opaque. A
                     // fine frost speckle keeps flat interiors from looking empty.

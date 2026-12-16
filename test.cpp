@@ -123,7 +123,8 @@ int main(){
     for(auto effect:{Effect::Crystal,Effect::Reaction,Effect::Ink,Effect::Phase,
                      Effect::Mycelium,Effect::Peel,Effect::Magnet,
                      Effect::Cavitation,Effect::Leidenfrost,Effect::Sintering,
-                     Effect::Granular,Effect::Paper,Effect::Electromigration}){
+                     Effect::Granular,Effect::Paper,Effect::Electromigration,
+                     Effect::Dendrite}){
         Simulation sim({effect,96,64});
         auto zero=sim.render(0), later=sim.render(20);
         auto red=sim.shade({1,0,0,1});
@@ -146,7 +147,7 @@ int main(){
         Simulation masked({effect,2,2},{0,1,0,0});
         // Phase and peel modulate alpha by their second field, so their seed
         // is not fully opaque.
-        float solidMin=effect==Effect::Phase ? .85f :
+        float solidMin=effect==Effect::Phase || effect==Effect::Dendrite ? .85f :
                        effect==Effect::Peel ? .80f : .99f;
         assert(masked.render(0)[1].a>solidMin && masked.render(0)[0].a==0);
     }
