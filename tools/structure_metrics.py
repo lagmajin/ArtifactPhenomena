@@ -11,7 +11,8 @@ Prints, per file:
             (0 when there are fewer than two peaks)
   aniso     horizontal / vertical gradient energy ratio (1 is isotropic)
   edges     fraction of pixels with a gradient magnitude above 32/255
-  comps     4-connected components of the visible mask (alpha > 32)
+  comps     4-connected components of the visible mask (alpha > 96; a
+            brighter threshold separates peaks that a low one joins)
 """
 import math
 import sys
@@ -75,11 +76,12 @@ def metrics(path):
                 edges += 1
     aniso = gx / gy if gy > 0 else 0.0
 
-    # 4-connected components of the visible mask.
+    # 4-connected components of the bright mask.
+    threshold = 96
     seen = bytearray(n)
     comps = 0
     for start in range(n):
-        if seen[start] or alpha[start] <= 32:
+        if seen[start] or alpha[start] <= threshold:
             continue
         comps += 1
         stack = [start]
@@ -87,16 +89,16 @@ def metrics(path):
         while stack:
             i = stack.pop()
             y, x = divmod(i, w)
-            if x > 0 and not seen[i - 1] and alpha[i - 1] > 32:
+            if x > 0 and not seen[i - 1] and alpha[i - 1] > threshold:
                 seen[i - 1] = 1
                 stack.append(i - 1)
-            if x + 1 < w and not seen[i + 1] and alpha[i + 1] > 32:
+            if x + 1 < w and not seen[i + 1] and alpha[i + 1] > threshold:
                 seen[i + 1] = 1
                 stack.append(i + 1)
-            if y > 0 and not seen[i - w] and alpha[i - w] > 32:
+            if y > 0 and not seen[i - w] and alpha[i - w] > threshold:
                 seen[i - w] = 1
                 stack.append(i - w)
-            if y + 1 < h and not seen[i + w] and alpha[i + w] > 32:
+            if y + 1 < h and not seen[i + w] and alpha[i + w] > threshold:
                 seen[i + w] = 1
                 stack.append(i + w)
     return mean, entropy, len(peaks), spacing, aniso, edges / n, comps
