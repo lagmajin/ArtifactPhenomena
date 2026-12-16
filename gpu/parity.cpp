@@ -30,6 +30,7 @@ int main(int argc,char** argv){
     bool em=argc>1 && std::strcmp(argv[1],"electromigration")==0;
     bool dendrite=argc>1 && std::strcmp(argv[1],"dendrite")==0;
     bool buckling=argc>1 && std::strcmp(argv[1],"buckling")==0;
+    bool reaction=argc>1 && std::strcmp(argv[1],"reaction")==0;
     const char* spirvPath=argc>2 ? argv[2] :
         (ink ? "gpu/ink.spv" : phase ? "gpu/phase.spv" :
          mycelium ? "gpu/mycelium.spv" : peel ? "gpu/peel.spv" :
@@ -37,7 +38,8 @@ int main(int argc,char** argv){
          leidenfrost ? "gpu/leidenfrost.spv" : sinter ? "gpu/sinter.spv" :
          granular ? "gpu/granular.spv" : paper ? "gpu/paper.spv" :
          em ? "gpu/electromigration.spv" : dendrite ? "gpu/dendrite.spv" :
-         buckling ? "gpu/buckling.spv" : "gpu/crystal.spv");
+         buckling ? "gpu/buckling.spv" : reaction ? "gpu/reaction.spv" :
+         "gpu/crystal.spv");
     constexpr int w=128,h=96,seed=42;
     const int steps=argc>3 ? std::atoi(argv[3]) : 12;
     // Mirror the CPU initial state and grain (crystal seed is one pixel).
@@ -58,7 +60,8 @@ int main(int argc,char** argv){
                          granular ? 9 :
                          paper ? std::clamp(std::min(w,h)/6,6,160) : em ? 9 :
                          dendrite ? 2 :
-                         buckling ? std::clamp(std::min(w,h)/5,6,180) : 0;
+                         buckling ? std::clamp(std::min(w,h)/5,6,180) :
+                         reaction ? 9 : 0;
     for(int i=0;i<w*h;++i){
         int x=i%w,y=i/w;
         if(phase || dendrite){
@@ -94,6 +97,16 @@ int main(int argc,char** argv){
         else if(em)
             // A metal pad under a field applied across the frame.
             init[i]={1.f-float(x)/float(std::max(1,w-1)),a};
+        else if(reaction){
+            // The seed is the disc plus a scattered set of satellite spots.
+            int dx=x-w/2,dy=y-h/2;
+            bool spot=dx*dx+dy*dy<=radius*radius;
+            unsigned id=(y/24)*1024+x/24+seed;
+            int sx=x%24-5-int(14*noise(id+1000000));
+            int sy=y%24-5-int(14*noise(id+2000000));
+            spot = spot || (noise(id)<.55f && sx*sx+sy*sy<25);
+            init[i]={spot?0.f:1.f,spot?1.f:0.f};
+        }
         else if(sinter){
             // Porous powder compact: solid disc with a pore lattice.
             float solid=a;
@@ -119,7 +132,8 @@ int main(int argc,char** argv){
                     paper ? Effect::Paper :
                     em ? Effect::Electromigration :
                     dendrite ? Effect::Dendrite :
-                    buckling ? Effect::Buckling : Effect::Crystal,
+                    buckling ? Effect::Buckling :
+                    reaction ? Effect::Reaction : Effect::Crystal,
                     w,h,seed,1});
     auto ref=cpu.render(steps);
 
@@ -325,6 +339,7 @@ int main(int argc,char** argv){
             shaded=(1.f-shaded)*std::clamp(.40f+cold*1.05f,.40f,1.f)*frost;
         }
         if(mycelium) shaded=std::min(1.f,shaded*1.35f);
+        if(reaction) shaded=std::clamp(shaded*2.6f,0.f,1.f);
         if(peel) shaded=std::clamp(shaded*(.82f+.18f*gpu[i].u),0.f,1.f);
         if(magnet) shaded=std::clamp(gpu[i].u*1.4f,0.f,1.f);
         if(leidenfrost)
@@ -348,7 +363,8 @@ int main(int argc,char** argv){
                 cavitation ? "cavitation" : leidenfrost ? "leidenfrost" :
                 sinter ? "sinter" : granular ? "granular" :
                 paper ? "paper" : em ? "electromigration" :
-                dendrite ? "dendrite" : buckling ? "buckling" : "crystal",
+                dendrite ? "dendrite" : buckling ? "buckling" :
+                reaction ? "reaction" : "crystal",
                 w,h,steps,worst,tolerance,mismatched);
     vkUnmapMemory(device,resultMem);
     vkDestroyFence(device,fence,nullptr);
