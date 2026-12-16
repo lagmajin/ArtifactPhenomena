@@ -27,6 +27,8 @@ void main() {
         dv += src.cells[n[k]].y - c.y;
     }
     float uvv = c.x * c.y * c.y;
-    dst.cells[i] = vec2(c.x + .16 * du - uvv + .035 * (1. - c.x),
+    // The feed varies with the medium.
+    dst.cells[i] = vec2(c.x + .16 * du - uvv
+                            + .035 * (.6 + .8 * gr.grain[i]) * (1. - c.x),
                         c.y + .08 * dv + uvv - .097 * c.y);
 }

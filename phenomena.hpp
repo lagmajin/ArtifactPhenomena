@@ -56,7 +56,8 @@ class Simulation {
                 case Effect::Reaction: {
                     // Gray-Scott, five-point Laplacian, dt = 1
                     float uvv=p.u*p.v*p.v;
-                    p.u+=.16f*du-uvv+.035f*(1-p.u);
+                    // The feed varies with the medium instead of being uniform.
+                    p.u+=.16f*du-uvv+.035f*(.6f+.8f*grain[i])*(1-p.u);
                     p.v+=.08f*dv+uvv-.097f*p.v;
                     break;
                 }
