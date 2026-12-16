@@ -109,7 +109,9 @@ class Simulation {
                     if(p.v>=1) break;
                     p.u+=.18f*du;
                     if(frozen){
-                        float deposit=p.u*(.42f+.22f*grain[i])/(frozen==2 ? 4.f : 1.f);
+                        // Already-solid tips capture vapour more readily.
+                        float deposit=p.u*(.42f+.22f*grain[i])*(1.f+.5f*p.v)
+                                     /(frozen==2 ? 4.f : 1.f);
                         p.u-=deposit;
                         p.v=std::min(1.f,p.v+deposit);
                         if(p.v>=1) p.u=0;

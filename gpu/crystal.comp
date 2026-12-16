@@ -37,7 +37,9 @@ void main() {
     if (c.y < 1.0) {
         c.x += .18 * du;
         if (frozen > 0) {
-            float deposit = c.x * (.42 + .22 * gr.grain[i]) / (frozen == 2 ? 4.0 : 1.0);
+            // Already-solid tips capture vapour more readily.
+            float deposit = c.x * (.42 + .22 * gr.grain[i]) * (1. + .5 * c.y)
+                          / (frozen == 2 ? 4.0 : 1.0);
             c.x -= deposit;
             c.y = min(1.0, c.y + deposit);
             if (c.y >= 1.0) c.x = 0;
