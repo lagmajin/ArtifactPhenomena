@@ -81,7 +81,7 @@ auto rgba = frost.render(24);
 |現象|次元|候補手法|
 |---|---|---|
 
-GPU 化は Vulkan Compute / GLSL から開始しています。crystal、ink、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、reaction、surface、rust、cracks、film、coffee、coil、arc の1ステップを gpu/*.comp に実装し、CPU 版を比較基準とするパリティテストを gpu/parity.cpp に用意しました。mycelium は閾値分岐で丸め差が増幅するため許容差を 2e-3、非線形クランプを含む場（ink など）は 1e-4、他の滑らかな場は 1e-5 です。arc は CPU が逐次 SOR で電位を解くため樹が一致せず、不透明度と被覆面積の比（0.5〜2倍）で統計的に比較します。各ステップで読み書きのバッファを交換します。`make gpu-parity` で両カーネルの SPIR-V を生成して実行します（Vulkan のコンピュートデバイスと glslangValidator が必要）。MSYS2 では mingw-w64-ucrt-x86_64-vulkan-loader と vulkan-headers を導入します。残りのエフェクトは未移植です。
+GPU 化は Vulkan Compute / GLSL から開始しています。crystal、ink、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、reaction、surface、rust、cracks、film、coffee、coil、arc の1ステップを gpu/*.comp に実装し、CPU 版を比較基準とするパリティテストを gpu/parity.cpp に用意しました。mycelium は閾値分岐で丸め差が増幅するため許容差を 2e-3、非線形クランプを含む場（ink など）は 1e-4、他の滑らかな場は 1e-5 です。厳密一致が原理的に不可能なエフェクト（クランプや閾値を持つもの）は統計パリティを正式採用: 平均アルファ・被覆面積などの統計量を比較し、差が 1% 以内なら合格とします（arc・cracks で実績）。arc は CPU が逐次 SOR で電位を解くため樹が一致せず、不透明度と被覆面積の比（0.5〜2倍）で統計的に比較します。各ステップで読み書きのバッファを交換します。`make gpu-parity` で両カーネルの SPIR-V を生成して実行します（Vulkan のコンピュートデバイスと glslangValidator が必要）。MSYS2 では mingw-w64-ucrt-x86_64-vulkan-loader と vulkan-headers を導入します。残りのエフェクトは未移植です。
 
 ## 同一フレームから複数の素材を作る
 
