@@ -28,13 +28,15 @@ int main(int argc,char** argv){
     bool granular=argc>1 && std::strcmp(argv[1],"granular")==0;
     bool paper=argc>1 && std::strcmp(argv[1],"paper")==0;
     bool em=argc>1 && std::strcmp(argv[1],"electromigration")==0;
+    bool dendrite=argc>1 && std::strcmp(argv[1],"dendrite")==0;
     const char* spirvPath=argc>2 ? argv[2] :
         (ink ? "gpu/ink.spv" : phase ? "gpu/phase.spv" :
          mycelium ? "gpu/mycelium.spv" : peel ? "gpu/peel.spv" :
          magnet ? "gpu/magnet.spv" : cavitation ? "gpu/cavitation.spv" :
          leidenfrost ? "gpu/leidenfrost.spv" : sinter ? "gpu/sinter.spv" :
          granular ? "gpu/granular.spv" : paper ? "gpu/paper.spv" :
-         em ? "gpu/electromigration.spv" : "gpu/crystal.spv");
+         em ? "gpu/electromigration.spv" : dendrite ? "gpu/dendrite.spv" :
+         "gpu/crystal.spv");
     constexpr int w=128,h=96,seed=42;
     const int steps=argc>3 ? std::atoi(argv[3]) : 12;
     // Mirror the CPU initial state and grain (crystal seed is one pixel).
@@ -53,11 +55,12 @@ int main(int argc,char** argv){
                          leidenfrost ? std::clamp(std::min(w,h)/18,4,96) :
                          sinter ? std::clamp(std::min(w,h)/24,3,64) :
                          granular ? 9 :
-                         paper ? std::clamp(std::min(w,h)/6,6,160) : em ? 9 : 0;
+                         paper ? std::clamp(std::min(w,h)/6,6,160) : em ? 9 :
+                         dendrite ? 2 : 0;
     for(int i=0;i<w*h;++i){
         int x=i%w,y=i/w;
-        if(phase){
-            // Phase uses the smoothed heterogeneity, not white noise.
+        if(phase || dendrite){
+            // Phase and dendrite use the smoothed heterogeneity, not white noise.
             float s1=float(seed%628u)/100.f, s2=float(seed/7u%628u)/100.f;
             grain[i]=std::clamp(.5f+.26f*std::sin(x*.021f+s1)*std::cos(y*.019f+s2)
                                 +.18f*std::sin((x*.8f+y)*.043f+s1*1.7f)
@@ -73,8 +76,9 @@ int main(int argc,char** argv){
             float rr=radius*(1+.18f*std::sin(3*ang+float(seed))+.10f*std::sin(8*ang));
             a=(dx*dx+dy*dy<=rr*rr) ? 1.f : 0.f;
         }
-        if(phase)
-            init[i]={std::clamp(.36f-.09f*a+(grain[i]-.5f)*.05f,0.f,1.f),1-a};
+        if(phase || dendrite)
+            init[i]={std::clamp((dendrite ? .30f : .36f)-.09f*a+(grain[i]-.5f)*.05f,
+                                0.f,1.f),1-a};
         else if(cavitation)
             init[i]={.5f+.38f*std::sin(x*.045f)*std::cos(y*.055f),a};
         else if(leidenfrost)
@@ -111,7 +115,8 @@ int main(int argc,char** argv){
                     sinter ? Effect::Sintering :
                     granular ? Effect::Granular :
                     paper ? Effect::Paper :
-                    em ? Effect::Electromigration : Effect::Crystal,
+                    em ? Effect::Electromigration :
+                    dendrite ? Effect::Dendrite : Effect::Crystal,
                     w,h,seed,1});
     auto ref=cpu.render(steps);
 
@@ -308,7 +313,7 @@ int main(int argc,char** argv){
         // The CPU reference is the shaded alpha, so mirror Simulation::shade.
         float shaded=gpu[i].v;
         if(ink) shaded=std::clamp(1.f-std::exp(-6*(shaded+1.1f*gpu[i].u)),0.f,1.f);
-        if(phase){
+        if(phase || dendrite){
             float cold=std::clamp((.5f-gpu[i].u)*3.2f,0.f,1.f);
             float frost=.82f+.18f*grain[i];
             shaded=(1.f-shaded)*std::clamp(.40f+cold*1.05f,.40f,1.f)*frost;
@@ -335,7 +340,8 @@ int main(int argc,char** argv){
                 peel ? "peel" : magnet ? "magnet" :
                 cavitation ? "cavitation" : leidenfrost ? "leidenfrost" :
                 sinter ? "sinter" : granular ? "granular" :
-                paper ? "paper" : em ? "electromigration" : "crystal",
+                paper ? "paper" : em ? "electromigration" :
+                dendrite ? "dendrite" : "crystal",
                 w,h,steps,worst,tolerance,mismatched);
     vkUnmapMemory(device,resultMem);
     vkDestroyFence(device,fence,nullptr);

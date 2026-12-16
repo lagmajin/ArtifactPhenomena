@@ -1,0 +1,54 @@
+#version 450
+// One step of the dendrite effect, mirroring Simulation::step() in
+// phenomena.hpp. The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    float du = 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    for (int k = 0; k < 4; ++k) du += src.cells[n[k]].x - c.x;
+
+    float g = gr.grain[i];
+    const float Tm = .5, band = .05, latent = .50, ambient = .30;
+    float T = c.x + du * .12 * (.7 + .6 * g);
+    T += .015 * (ambient - T);
+    float phi = c.y;
+    int solid = 0;
+    float nx = 0, ny = 0;
+    int nbr[4] = int[4](l, r, i + up, i + down);
+    int dxs[4] = int[4](-1, 1, 0, 0);
+    int dys[4] = int[4](0, 0, -1, 1);
+    for (int k = 0; k < 4; ++k) {
+        if (src.cells[nbr[k]].y < .5) {
+            ++solid;
+            nx += dxs[k];
+            ny += dys[k];
+        }
+    }
+    bool isInterface = (phi > 1e-4 && phi < .9999) || (solid > 0 && solid < 4);
+    if (isInterface) {
+        float aniso = solid > 0 ? 1 + .55 * cos(4 * atan(ny, nx)) : 1;
+        float tip = clamp((2. - float(solid)) / 2., -.5, 1.);
+        float eq = T <= Tm - band ? 0. : T >= Tm + band ? 1. : (T - (Tm - band)) / (2 * band);
+        float rate = .05 * aniso * (.55 + .9 * tip) * (.6 + .8 * g);
+        float d = clamp(eq - phi, -rate, rate);
+        phi += d;
+        T -= latent * d;
+    }
+    dst.cells[i] = vec2(clamp(T, 0., 1.), clamp(phi, 0., 1.));
+}
