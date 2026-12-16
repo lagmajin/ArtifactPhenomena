@@ -11,6 +11,7 @@ Prints, per file:
             (0 when there are fewer than two peaks)
   aniso     horizontal / vertical gradient energy ratio (1 is isotropic)
   edges     fraction of pixels with a gradient magnitude above 32/255
+  comps     4-connected components of the visible mask (alpha > 32)
 """
 import math
 import sys
@@ -73,14 +74,39 @@ def metrics(path):
             if dx * dx + dy * dy > (32.0 / 255) ** 2:
                 edges += 1
     aniso = gx / gy if gy > 0 else 0.0
-    return mean, entropy, len(peaks), spacing, aniso, edges / n
+
+    # 4-connected components of the visible mask.
+    seen = bytearray(n)
+    comps = 0
+    for start in range(n):
+        if seen[start] or alpha[start] <= 32:
+            continue
+        comps += 1
+        stack = [start]
+        seen[start] = 1
+        while stack:
+            i = stack.pop()
+            y, x = divmod(i, w)
+            if x > 0 and not seen[i - 1] and alpha[i - 1] > 32:
+                seen[i - 1] = 1
+                stack.append(i - 1)
+            if x + 1 < w and not seen[i + 1] and alpha[i + 1] > 32:
+                seen[i + 1] = 1
+                stack.append(i + 1)
+            if y > 0 and not seen[i - w] and alpha[i - w] > 32:
+                seen[i - w] = 1
+                stack.append(i - w)
+            if y + 1 < h and not seen[i + w] and alpha[i + w] > 32:
+                seen[i + w] = 1
+                stack.append(i + w)
+    return mean, entropy, len(peaks), spacing, aniso, edges / n, comps
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     for name in sys.argv[1:]:
-        mean, entropy, peaks, spacing, aniso, edges = metrics(name)
+        mean, entropy, peaks, spacing, aniso, edges, comps = metrics(name)
         print(f"{Path(name).name}: mean={mean:.4f} entropy={entropy:.6f} "
               f"peaks={peaks} spacing={spacing:.2f} aniso={aniso:.3f} "
-              f"edges={edges:.4f}")
+              f"edges={edges:.4f} comps={comps}")
