@@ -170,6 +170,57 @@ private:
                 arrival[j*W+k]=std::min(arrival[j*W+k],t);
             }
         }
+        // The drying plate pulls on the intact material. Each crack line
+        // releases the stress around it, so a second propagation crosses the
+        // remaining intact regions faster and the network reconnects there.
+        std::vector<float> stress(W*H,1.f);
+        for(int i=0;i<W*H;++i){
+            if(!std::isfinite(arrival[i])) continue;
+            int cx=i%W, cy=i/W;
+            for(int j=std::max(0,cy-5);j<=std::min(H-1,cy+5);j++)
+            for(int k=std::max(0,cx-5);k<=std::min(W-1,cx+5);k++){
+                float d2=float((k-cx)*(k-cx)+(j-cy)*(j-cy));
+                stress[j*W+k]=std::min(stress[j*W+k],1.f-std::exp(-d2/8.f));
+            }
+        }
+        std::fill(arrival.begin(),arrival.end(),std::numeric_limits<float>::infinity());
+        std::fill(owner.begin(),owner.end(),-1);
+        for(unsigned i=0;i<160u;++i){
+            int pos=int(hash(seed+i)*W*H)%(W*H);
+            arrival[pos]=0;
+            owner[pos]=i;
+            heap.push({0.f,pos});
+        }
+        while(!heap.empty()){
+            auto [time,i]=heap.top(); heap.pop();
+            if(time>arrival[i]) continue;
+            for(int dy=-1;dy<=1;dy++)
+            for(int dx=-1;dx<=1;dx++){
+                int x=i%W+dx,y=i/W+dy;
+                if(x<0 || x>=W || y<0 || y>=H || (!dx&&!dy)) continue;
+                int j=y*W+x;
+                float resistance=(.15f+2.8f*density[j]*density[j])*(1.f-.55f*stress[j]);
+                float next=time+resistance*(dx && dy ?1.414214f:1.f)/32.f;
+                if(next<arrival[j]){
+                    arrival[j]=next;
+                    owner[j]=owner[i];
+                    heap.push({next,j});
+                }
+            }
+        }
+        times=arrival;
+        std::fill(arrival.begin(),arrival.end(),std::numeric_limits<float>::infinity());
+        for(int y=0;y<H-1;y++)
+        for(int x=0;x<W-1;x++){
+            int i=y*W+x;
+            if(owner[i]==owner[i+1] && owner[i]==owner[i+W]) continue;
+            float start=times[i]*.28f+x*.0028f+.6f*noise(x/100.f,y/100.f);
+            for(int j=std::max(0,y-3);j<=std::min(H-1,y+3);j++)
+            for(int k=std::max(0,x-3);k<=std::min(W-1,x+3);k++){
+                float t=start+.48f*std::hypot(float(k-x),float(j-y));
+                arrival[j*W+k]=std::min(arrival[j*W+k],t);
+            }
+        }
     }
 public:
     explicit Growth(Kind type,unsigned seed=42):kind(type),seed(seed),
