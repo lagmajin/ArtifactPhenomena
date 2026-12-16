@@ -16,7 +16,7 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase"
 };
 enum class Alpha { Premultiplied, Straight };
 
@@ -32,14 +32,15 @@ public:
         if(c.width<1 || c.width>16384 || c.height<1 || c.height>16384 ||
            !(c.fps>0 && c.fps<=10000) || c.stepsPerFrame<1)
             throw std::invalid_argument("invalid layer settings");
-        if(name=="crystal" || name=="ink" || name=="reaction"){
+        if(name=="crystal" || name=="ink" || name=="reaction" || name=="phase"){
             model=Model::Grid;
             auto effect=name=="crystal" ? Effect::Crystal :
-                        name=="ink" ? Effect::Ink : Effect::Reaction;
+                        name=="ink" ? Effect::Ink :
+                        name=="phase" ? Effect::Phase : Effect::Reaction;
             grid.emplace(Config{effect,c.width,c.height,c.seed,c.stepsPerFrame},mask);
             return;
         }
-        if(!mask.empty()) throw std::invalid_argument("mask requires crystal, ink or reaction");
+        if(!mask.empty()) throw std::invalid_argument("mask requires crystal, ink, reaction or phase");
         if(name=="arc" || name=="rust" || name=="cracks"){
             model=Model::Growth;
             auto kind=name=="arc" ? Growth::Kind::Arc :

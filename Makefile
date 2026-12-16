@@ -4,6 +4,9 @@ ifneq ($(wildcard /workspace/deps/usr/include/tbb/parallel_for.h),)
 CPPFLAGS += -I/workspace/deps/usr/include
 LDLIBS = -l:libtbb.so.12
 endif
+ifeq ($(OS),Windows_NT)
+LDLIBS = -ltbb12
+endif
 build/%: %.cpp phenomena.hpp film.hpp growth.hpp coil.hpp coffee.hpp mask.hpp surface.hpp layer.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@ $(LDLIBS)

@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+source ./fonts.sh
+font=$(dejavu_font DejaVuSans)
 output=${MOVIE_DIR:-build/movies}
 export XDG_CACHE_HOME="$output/cache"
 mkdir -p "$XDG_CACHE_HOME"
@@ -14,7 +16,7 @@ for effect in crystal film arc cracks rust coffee reaction ink coil; do
         crystal) crop="crop=512:288," ;;
         ink) crop="crop=160:90," ;;
     esac
-    filter+="[$idx:v]${crop}scale=640:360:flags=lanczos,drawtext=font=DejaVuSans:text='$effect':fontsize=20:fontcolor=white:box=1:boxcolor=black@0.64:boxborderw=7:x=18:y=16[v$idx];"
+    filter+="[$idx:v]${crop}scale=640:360:flags=lanczos,drawtext=fontfile='$font':text='$effect':fontsize=20:fontcolor=white:box=1:boxcolor=black@0.64:boxborderw=7:x=18:y=16[v$idx];"
     idx=$((idx+1))
 done
 ffmpeg -n -nostdin -v error "${inputs[@]}" -filter_complex_threads 3 \

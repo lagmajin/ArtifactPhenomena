@@ -4,6 +4,10 @@
 #include <charconv>
 #include <string>
 #include <climits>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 using namespace artifact;
 
 int number(std::string s){
@@ -16,8 +20,12 @@ int number(std::string s){
 }
 
 int main(int argc,char** argv) try {
+#ifdef _WIN32
+    // PAM is a binary stream: no newline translation on stdout.
+    _setmode(_fileno(stdout),_O_BINARY);
+#endif
     if(argc!=3 && argc!=7 && argc!=8){
-        std::cerr<<"usage: render crystal|reaction|ink|film|arc|cracks|rust|coil|coffee|surface FRAME [COUNT WIDTH HEIGHT FPS [MASK.pgm]]\n";
+        std::cerr<<"usage: render crystal|reaction|ink|film|arc|cracks|rust|coil|coffee|surface|phase FRAME [COUNT WIDTH HEIGHT FPS [MASK.pgm]]\n";
         return 1;
     }
     std::string name=argv[1];
