@@ -164,9 +164,12 @@ private:
             int i=y*W+x;
             if(owner[i]==owner[i+1] && owner[i]==owner[i+W]) continue;
             float start=times[i]*.28f+x*.0028f+.6f*noise(x/100.f,y/100.f);
+            // A steep arrival-time gradient means a strongly stressed
+            // boundary, so the crack opens faster there.
+            float slope=std::abs(times[i+1]-times[i])+std::abs(times[i+W]-times[i]);
             for(int j=std::max(0,y-3);j<=std::min(H-1,y+3);j++)
             for(int k=std::max(0,x-3);k<=std::min(W-1,x+3);k++){
-                float t=start+.48f*std::hypot(float(k-x),float(j-y));
+                float t=start+.48f*std::hypot(float(k-x),float(j-y))*(1.f+.6f*slope);
                 arrival[j*W+k]=std::min(arrival[j*W+k],t);
             }
         }
@@ -215,9 +218,12 @@ private:
             int i=y*W+x;
             if(owner[i]==owner[i+1] && owner[i]==owner[i+W]) continue;
             float start=times[i]*.28f+x*.0028f+.6f*noise(x/100.f,y/100.f);
+            // A steep arrival-time gradient means a strongly stressed
+            // boundary, so the crack opens faster there.
+            float slope=std::abs(times[i+1]-times[i])+std::abs(times[i+W]-times[i]);
             for(int j=std::max(0,y-3);j<=std::min(H-1,y+3);j++)
             for(int k=std::max(0,x-3);k<=std::min(W-1,x+3);k++){
-                float t=start+.48f*std::hypot(float(k-x),float(j-y));
+                float t=start+.48f*std::hypot(float(k-x),float(j-y))*(1.f+.6f*slope);
                 arrival[j*W+k]=std::min(arrival[j*W+k],t);
             }
         }

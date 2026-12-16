@@ -47,7 +47,11 @@ void main() {
             if (oIn.owner[s] == oIn.owner[s + 1] && oIn.owner[s] == oIn.owner[s + w])
                 continue;
             float start = aIn.arrival[s] * .28 + float(sx) * .0028 + sn.startNoise[s];
-            best = min(best, start + .48 * length(vec2(sx - p.x, sy - p.y)));
+            // A steep arrival-time gradient opens the crack faster.
+            float slope = abs(aIn.arrival[s + 1] - aIn.arrival[s])
+                        + abs(aIn.arrival[s + w] - aIn.arrival[s]);
+            best = min(best, start + .48 * length(vec2(sx - p.x, sy - p.y))
+                                  * (1. + .6 * slope));
         }
         aOut.arrivalNext[i] = best;
     }
