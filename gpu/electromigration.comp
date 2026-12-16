@@ -1,0 +1,50 @@
+#version 450
+// One step of the electromigration effect, mirroring Simulation::step() in
+// phenomena.hpp. The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    int nb[4] = int[4](l, r, i + up, i + down);
+    float dv = 0;
+    for (int k = 0; k < 4; ++k) dv += src.cells[nb[k]].y - c.y;
+
+    float phi = c.x;
+    float density = c.y;
+    if (p.x == 0) phi = 1.;
+    else if (p.x + 1 == w) phi = 0.;
+    else {
+        float target = .25 * (src.cells[i - 1].x + src.cells[i + 1].x +
+                              src.cells[i + up].x + src.cells[i + down].x);
+        phi += 1.6 * (target - phi);
+    }
+    float g = gr.grain[i];
+    int n[4] = int[4](i + 1, i - 1, i + w, i - w);
+    int valid[4] = int[4](p.x + 1 < w ? 1 : 0, p.x > 0 ? 1 : 0,
+                         p.y + 1 < h ? 1 : 0, p.y > 0 ? 1 : 0);
+    float f[4] = float[4](0., 0., 0., 0.);
+    for (int k = 0; k < 4; ++k) {
+        if (valid[k] == 0) continue;
+        float avg = .5 * (density + src.cells[n[k]].y);
+        float sigma = avg * (.6 + .8 * .5 * (g + gr.grain[n[k]]));
+        float current = -sigma * (src.cells[n[k]].x - phi);
+        f[k] = -2. * current * avg;
+    }
+    // f = (right, left, down, up); net change is fl - fr + fu - fd.
+    dst.cells[i] = vec2(phi, clamp(density + f[1] - f[0] + f[3] - f[2] + .08 * dv,
+                                  0., 1.));
+}
