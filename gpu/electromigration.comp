@@ -42,7 +42,8 @@ void main() {
         float avg = .5 * (density + src.cells[n[k]].y);
         float sigma = avg * (.6 + .8 * .5 * (g + gr.grain[n[k]]));
         float current = -sigma * (src.cells[n[k]].x - phi);
-        f[k] = -2. * current * avg;
+        // Dense material carries more current, so its electron wind is stronger.
+        f[k] = -2. * current * avg * (1. + .5 * avg);
     }
     // f = (right, left, down, up); net change is fl - fr + fu - fd.
     dst.cells[i] = vec2(phi, clamp(density + f[1] - f[0] + f[3] - f[2] + .08 * dv,

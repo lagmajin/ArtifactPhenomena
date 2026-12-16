@@ -373,7 +373,9 @@ class Simulation {
                     auto flux=[&](int j){
                         float avg=.5f*(density+state[j].v);
                         float current=-conducted(j)*(state[j].u-phi);
-                        return -2.f*current*avg; // electron wind
+                        // Dense material carries more current, so its
+                        // electron wind is stronger.
+                        return -2.f*current*avg*(1.f+.5f*avg);
                     };
                     float fr=x+1<w ? flux(i+1) : 0.f;
                     float fl=x>0 ? flux(i-1) : 0.f;
