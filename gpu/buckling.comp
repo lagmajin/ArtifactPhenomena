@@ -36,7 +36,7 @@ void main() {
                                clamp(cx + ox[k], 0, w - 1)].x;
 
     float g = gr.grain[i];
-    float accel = -.20 * bi + .80 * du - .14 * c.y - .10 * c.x * g
+    float accel = -.20 * bi + .80 * (1. - .5 * c.x) * du - .14 * c.y - .10 * c.x * g
                 + .04 * (g - .5);
     float vel = c.y + accel * .5;
     float height = clamp(c.x + vel * .5, 0., 1.);

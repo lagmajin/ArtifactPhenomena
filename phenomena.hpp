@@ -335,7 +335,8 @@ class Simulation {
                         +2.f*(H(x-1,y-1)+H(x+1,y-1)+H(x-1,y+1)+H(x+1,y+1))
                         +(H(x-2,y)+H(x+2,y)+H(x,y-2)+H(x,y+2));
                     float accel=buckling
-                        ? -.20f*bi+.80f*du-.14f*vel-.10f*height*grain[i]
+                        ? -.20f*bi+.80f*(1.f-.5f*height)*du-.14f*vel
+                           -.10f*height*grain[i]
                            +.04f*(grain[i]-.5f)
                         // A lifted region is less constrained in plane.
                         : -.16f*bi+.55f*(1.f-.5f*height)*du
