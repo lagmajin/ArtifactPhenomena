@@ -26,12 +26,14 @@ int main(int argc,char** argv){
     bool leidenfrost=argc>1 && std::strcmp(argv[1],"leidenfrost")==0;
     bool sinter=argc>1 && std::strcmp(argv[1],"sinter")==0;
     bool granular=argc>1 && std::strcmp(argv[1],"granular")==0;
+    bool paper=argc>1 && std::strcmp(argv[1],"paper")==0;
     const char* spirvPath=argc>2 ? argv[2] :
         (ink ? "gpu/ink.spv" : phase ? "gpu/phase.spv" :
          mycelium ? "gpu/mycelium.spv" : peel ? "gpu/peel.spv" :
          magnet ? "gpu/magnet.spv" : cavitation ? "gpu/cavitation.spv" :
          leidenfrost ? "gpu/leidenfrost.spv" : sinter ? "gpu/sinter.spv" :
-         granular ? "gpu/granular.spv" : "gpu/crystal.spv");
+         granular ? "gpu/granular.spv" : paper ? "gpu/paper.spv" :
+         "gpu/crystal.spv");
     constexpr int w=128,h=96,seed=42;
     const int steps=argc>3 ? std::atoi(argv[3]) : 12;
     // Mirror the CPU initial state and grain (crystal seed is one pixel).
@@ -49,7 +51,8 @@ int main(int argc,char** argv){
                          cavitation ? std::clamp(std::min(w,h)/24,3,64) :
                          leidenfrost ? std::clamp(std::min(w,h)/18,4,96) :
                          sinter ? std::clamp(std::min(w,h)/24,3,64) :
-                         granular ? 9 : 0;
+                         granular ? 9 :
+                         paper ? std::clamp(std::min(w,h)/6,6,160) : 0;
     for(int i=0;i<w*h;++i){
         int x=i%w,y=i/w;
         if(phase){
@@ -78,6 +81,9 @@ int main(int argc,char** argv){
         else if(granular)
             // Large grains in a loosely packed fine bed.
             init[i]={a,.6f*(1-a)};
+        else if(paper)
+            // A flat sheet patch with a little initial relief.
+            init[i]={a,0};
         else if(sinter){
             // Porous powder compact: solid disc with a pore lattice.
             float solid=a;
@@ -99,7 +105,8 @@ int main(int argc,char** argv){
                     cavitation ? Effect::Cavitation :
                     leidenfrost ? Effect::Leidenfrost :
                     sinter ? Effect::Sintering :
-                    granular ? Effect::Granular : Effect::Crystal,
+                    granular ? Effect::Granular :
+                    paper ? Effect::Paper : Effect::Crystal,
                     w,h,seed,1});
     auto ref=cpu.render(steps);
 
@@ -308,6 +315,7 @@ int main(int argc,char** argv){
             shaded=std::clamp(shaded+.60f*gpu[i].u*(1.f-shaded),0.f,1.f);
         if(sinter) shaded=std::clamp(gpu[i].u,0.f,1.f);
         if(granular) shaded=std::clamp(gpu[i].u,0.f,1.f);
+        if(paper) shaded=std::clamp(gpu[i].u,0.f,1.f);
         double diff=std::abs(std::clamp(shaded,0.f,1.f)-ref[i].a);
         worst=std::max(worst,diff);
         if(diff>tolerance){
@@ -321,7 +329,8 @@ int main(int argc,char** argv){
                 ink ? "ink" : phase ? "phase" : mycelium ? "mycelium" :
                 peel ? "peel" : magnet ? "magnet" :
                 cavitation ? "cavitation" : leidenfrost ? "leidenfrost" :
-                sinter ? "sinter" : granular ? "granular" : "crystal",
+                sinter ? "sinter" : granular ? "granular" :
+                paper ? "paper" : "crystal",
                 w,h,steps,worst,tolerance,mismatched);
     vkUnmapMemory(device,resultMem);
     vkDestroyFence(device,fence,nullptr);
