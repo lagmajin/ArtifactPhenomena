@@ -31,7 +31,8 @@ void main() {
         float surface = .018 / max(radius, .06);
         float drive = (.58 - pressure) - surface;
         radius = clamp(radius + .03 * drive, 0., 1.);
-        if (radius >= 1.) radius = 0.;
+        // A bursting bubble returns a pressure pulse.
+        if (radius >= 1.) { radius = 0.; pressure = min(1., pressure + .05); }
     } else if (pressure < .25 && gr.grain[i] > .45) {
         radius = .12;
     }

@@ -247,7 +247,8 @@ class Simulation {
                         float surface=.018f/std::max(radius,.06f);
                         float drive=(.58f-pressure)-surface;
                         radius=std::clamp(radius+.03f*drive,0.f,1.f);
-                        if(radius>=1.f) radius=0.f;
+                        // A bursting bubble returns a pressure pulse.
+                        if(radius>=1.f){ radius=0.f; pressure=std::min(1.f,pressure+.05f); }
                     } else if(pressure<.25f && grain[i]>.45f){
                         radius=.12f;
                     }
