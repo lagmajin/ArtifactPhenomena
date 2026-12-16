@@ -86,7 +86,9 @@ class Simulation {
                     p.u+=filtered;
                     // Drying deposits pigment. Thin edges dry fastest and
                     // fibres (grain) trap the deposit.
-                    float dry=.00012f*(1.f-std::min(1.f,p.v*1.6f));
+                    // Saturated paper stops absorbing.
+                    float dry=.00012f*(1.f-std::min(1.f,p.v*1.6f))
+                              *(1.f-std::min(1.f,p.u*1.2f));
                     float deposit=std::min(p.v,dry*(.35f+.65f*grain[i]));
                     p.v-=deposit;
                     p.u+=deposit;

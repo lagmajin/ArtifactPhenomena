@@ -42,7 +42,8 @@ void main() {
     float filtered = net > 0 ? .55 * net : 0;
     c.y += net - filtered;
     c.x += filtered;
-    float dry = .00012 * (1. - min(1., c.y * 1.6));
+    // Saturated paper stops absorbing.
+    float dry = .00012 * (1. - min(1., c.y * 1.6)) * (1. - min(1., c.x * 1.2));
     float deposit = min(c.y, dry * (.35 + .65 * gr.grain[i]));
     c.y -= deposit;
     c.x += deposit;

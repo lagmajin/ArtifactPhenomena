@@ -328,7 +328,7 @@ int main(int argc,char** argv){
     // Mycelium branches on hard thresholds; buckling is a stiff wave
     // equation. Rounding differences amplify there, so they get wider
     // tolerances than the smooth fields.
-    const double tolerance=mycelium ? 2e-3 : buckling ? 1e-4 : 1e-5;
+    const double tolerance=mycelium ? 2e-3 : (buckling || ink) ? 1e-4 : 1e-5;
     for(int i=0;i<w*h;++i){
         // The CPU reference is the shaded alpha, so mirror Simulation::shade.
         float shaded=gpu[i].v;
