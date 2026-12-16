@@ -1,0 +1,108 @@
+#version 450
+// The coil effect, mirroring Coil::render() in coil.hpp. The CPU splats the
+// sample discs one after another with a depth test; the GPU does it in three
+// stages:
+//   0: every sample disc atomically raises the packed depth key
+//   1: the sample whose key won writes its surface normal and radius
+//   2: shading from the stored normals
+// The CPU implementation stays the reference.
+layout(local_size_x=64) in;
+
+layout(std430, binding=0) buffer Depth { uint depth[]; } dep;
+layout(std430, binding=1) buffer Payload { vec4 payload[]; } pay;
+
+layout(push_constant) uniform Params {
+    ivec2 size;
+    int stage;
+    int count;
+    float seconds, step, start;
+    float speed, gravity, flow, turnsPerSecond, belt;
+} params;
+
+const float PI = 3.14159265;
+
+float flightTime() {
+    return 1.26 / (sqrt(params.speed * params.speed + 1.26 * params.gravity) + params.speed);
+}
+
+vec4 point(float t, float release) {
+    float flight = flightTime();
+    float age = t - release;
+    float tau = min(age, flight);
+    float lag = max(0., age - flight);
+    float v = params.speed + params.gravity * tau;
+    float depositSpeed = params.speed + params.gravity * flight;
+    float buckle = clamp(1. - params.belt / max(.01, depositSpeed * .35), 0., 1.);
+    float phase = 2 * PI * params.turnsPerSecond * (1. + 1.4 * buckle) * release;
+    float radius = (params.speed + params.gravity * flight) / (2 * PI * params.turnsPerSecond)
+                 * (1. - .5 * buckle);
+    float bend = pow(tau / flight, 8.) * radius;
+    return vec4(.28 - params.belt * lag + bend * cos(phase),
+                .11 + params.speed * tau + .5 * params.gravity * tau * tau,
+                bend * sin(phase), sqrt(params.flow / (PI * v)));
+}
+
+uint pack(float z) {
+    uint b = floatBitsToUint(z);
+    return (b & 0x80000000u) != 0u ? ~b : (b | 0x80000000u);
+}
+
+// Walks one sample's disc and calls back with (pixel, z, u, v, nz, r).
+#define FOR_DISC(p, u, v, nz, r, body) \
+    { \
+        int w = params.size.x, h = params.size.y; \
+        float cx = .5 * float(w) + float(h) * p.x; \
+        float cy = float(h) * (p.y + .38 * p.z); \
+        float rad = float(h) * p.w; \
+        int y0 = max(0, int(cy - rad - 1.)), y1 = min(h - 1, int(cy + rad + 1.)); \
+        int x0 = max(0, int(cx - rad - 1.)), x1 = min(w - 1, int(cx + rad + 1.)); \
+        for (int y = y0; y <= y1; ++y) \
+        for (int x = x0; x <= x1; ++x) { \
+            float u = (float(x) + .5 - cx) / rad; \
+            float v = (float(y) + .5 - cy) / rad; \
+            float q = u * u + v * v; \
+            if (q > 1.) continue; \
+            float nz = sqrt(1. - q); \
+            float z = p.z + .18 * p.y + p.w * nz; \
+            float r = rad; \
+            int pixel = y * w + x; \
+            body \
+        } \
+    }
+
+void main() {
+    int n = int(gl_GlobalInvocationID.x);
+    int w = params.size.x, h = params.size.y;
+    if (params.stage == 2) {
+        int index = int(gl_GlobalInvocationID.x);
+        if (index >= w * h) return;
+        int i = index;
+        vec4 s = pay.payload[i];
+        float r = s.w;
+        if (r == 0.) return;
+        float u = s.x, v = s.y, nz = s.z;
+        float q = u * u + v * v;
+        float light = max(0., -.51 * u - .48 * v + .714 * nz);
+        float shine = .85 * pow(light, 32.);
+        float rim = pow(1. - nz, 3.);
+        float a = min(1., r * (1. - sqrt(q)) + .5);
+        pay.payload[i] = vec4(
+            a * min(1., .64 + .33 * light + .2 * rim + shine),
+            a * (.21 + .3 * light + .14 * rim + .48 * shine),
+            a * (.015 + .03 * light + .65 * shine), a);
+        return;
+    }
+    if (n > params.count) return; // the CPU loop is inclusive
+    float release = min(params.seconds, params.start + float(n) * params.step);
+    vec4 p = point(params.seconds, release);
+    if (params.stage == 0) {
+        FOR_DISC(p, u, v, nz, r, {
+            atomicMax(dep.depth[pixel], pack(z));
+        })
+    } else {
+        FOR_DISC(p, u, v, nz, r, {
+            if (dep.depth[pixel] == pack(z))
+                pay.payload[pixel] = vec4(u, v, nz, r);
+        })
+    }
+}
