@@ -8,6 +8,12 @@ struct Coffee {
     static constexpr int bins=160;
     using Profile=std::array<double,bins>;
     float drySeconds=4.5f;
+    // Normalized outline radius: the contact line stays pinned for most of
+    // the drying and recedes at the end.
+    static double outlineAt(double s){
+        double recede=s>.6 ? (s-.6)/.4 : 0.;
+        return 1.-.40*recede;
+    }
     Profile pigment(float seconds) const {
         if(!(drySeconds>0) || !std::isfinite(drySeconds) || seconds<0 || !std::isfinite(seconds))
             throw std::invalid_argument("coffee time");
@@ -22,9 +28,13 @@ struct Coffee {
         double progress=std::min(1.f,seconds/drySeconds)*steps;
         for(int n=0;n<progress;n++){
             double dt=std::min(1.,progress-n);
+            // The outline recedes as the droplet dries; bins it has passed
+            // are cut off from transport and their pigment is deposited.
+            double edge=outlineAt(double(n)/steps);
             // Descending order prevents re-transporting incoming mass.
             for(int i=bins-1;i>=0;i--){
                 double r=(i+1.)/bins;
+                if(r>edge){ fixed[i]+=mobile[i]; mobile[i]=0; continue; }
                 double settle=mobile[i]*dt*(.00055+.3*std::pow(r,48));
                 fixed[i]+=settle;
                 mobile[i]-=settle;
@@ -45,7 +55,8 @@ struct Coffee {
         float dry=std::min(1.f,seconds/drySeconds);
         for(int i=0;i<bins;i++) p[i]*=bins*bins/(2.*i+1);
         std::vector<RGBA> out(w*h);
-        float radius=.4f*std::min(w,h);
+        // The outline follows the same recession as the transport.
+        float radius=.4f*std::min(w,h)*float(outlineAt(dry));
         tbb::parallel_for(0,h,[&](int y){
             for(int x=0;x<w;x++){
                 float u=(x+.5f-w*.5f)/radius,v=(y+.5f-h*.5f)/radius;
