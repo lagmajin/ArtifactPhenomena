@@ -4,6 +4,7 @@
 #include <vulkan/vulkan.h>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <utility>
@@ -17,8 +18,11 @@ struct Cell { float u,v; };
 
 int main(int argc,char** argv){
     bool ink=argc>1 && std::strcmp(argv[1],"ink")==0;
-    const char* spirvPath=argc>2 ? argv[2] : (ink ? "gpu/ink.spv" : "gpu/crystal.spv");
-    constexpr int w=128,h=96,seed=42,steps=12;
+    bool phase=argc>1 && std::strcmp(argv[1],"phase")==0;
+    const char* spirvPath=argc>2 ? argv[2] :
+        (ink ? "gpu/ink.spv" : phase ? "gpu/phase.spv" : "gpu/crystal.spv");
+    constexpr int w=128,h=96,seed=42;
+    const int steps=argc>3 ? std::atoi(argv[3]) : 12;
     // Mirror the CPU initial state and grain (crystal seed is one pixel).
     auto noise=[](uint32_t x){
         x^=x>>16; x*=0x7feb352du; x^=x>>15; x*=0x846ca68bu;
@@ -26,17 +30,35 @@ int main(int argc,char** argv){
     };
     std::vector<float> grain(size_t(w)*h);
     std::vector<Cell> init(size_t(w)*h);
-    const int radius=ink ? std::clamp(std::min(w,h)/20,4,96) : 0;
+    const int radius=ink ? std::clamp(std::min(w,h)/20,4,96) :
+                         phase ? std::clamp(std::min(w,h)/24,3,48) : 0;
     for(int i=0;i<w*h;++i){
         int x=i%w,y=i/w;
-        grain[i]=noise(i+seed);
+        if(phase){
+            // Phase uses the smoothed heterogeneity, not white noise.
+            float s1=float(seed%628u)/100.f, s2=float(seed/7u%628u)/100.f;
+            grain[i]=std::clamp(.5f+.26f*std::sin(x*.021f+s1)*std::cos(y*.019f+s2)
+                                +.18f*std::sin((x*.8f+y)*.043f+s1*1.7f)
+                                +.12f*std::sin(y*.11f-x*.05f+s2)
+                                +.10f*std::sin(x*.33f+s1*3.f)*std::sin(y*.29f+s2*2.f),
+                                0.f,1.f);
+        } else grain[i]=noise(i+seed);
         int dx=x-w/2,dy=y-h/2;
         float a=(dx*dx+dy*dy<=radius*radius) ? 1.f : 0.f;
-        init[i]=ink ? Cell{0,a} : Cell{1-a,a};
+        if(phase){
+            // The phase seed wobbles with angle instead of being a plain disc.
+            float ang=std::atan2(float(dy),float(dx));
+            float rr=radius*(1+.18f*std::sin(3*ang+float(seed))+.10f*std::sin(8*ang));
+            a=(dx*dx+dy*dy<=rr*rr) ? 1.f : 0.f;
+        }
+        if(phase)
+            init[i]={std::clamp(.36f-.09f*a+(grain[i]-.5f)*.05f,0.f,1.f),1-a};
+        else init[i]=ink ? Cell{0,a} : Cell{1-a,a};
     }
-    // CPU reference: 12 steps is 3 frames at the default 4 steps per frame.
-    Simulation cpu({ink ? Effect::Ink : Effect::Crystal,w,h,seed,4});
-    auto ref=cpu.render(steps/4);
+    // CPU reference: one step per frame so any step count can be compared.
+    Simulation cpu({ink ? Effect::Ink : phase ? Effect::Phase : Effect::Crystal,
+                    w,h,seed,1});
+    auto ref=cpu.render(steps);
 
     std::ifstream spirvFile(spirvPath,std::ios::binary);
     if(!spirvFile){ std::fprintf(stderr,"cannot open %s\n",spirvPath); return 1; }
@@ -218,22 +240,33 @@ int main(int argc,char** argv){
         VK(vkWaitForFences(device,1,&fence,VK_TRUE,UINT64_MAX));
         VK(vkResetFences(device,1,&fence));
     }
-    VK(vkMapMemory(device,stateMem,0,cellBytes,0,&mapped));
+    // The ping-pong leaves an odd step count in the second buffer.
+    VkDeviceMemory resultMem=(steps%2) ? nextMem : stateMem;
+    VK(vkMapMemory(device,resultMem,0,cellBytes,0,&mapped));
     auto gpu=static_cast<const Cell*>(mapped);
     double worst=0;
     int mismatched=0;
     for(int i=0;i<w*h;++i){
-        // The CPU reference is the shaded alpha: for ink it mixes both fields.
-        double shaded=ink
-            ? std::clamp(1.f-std::exp(-6*(gpu[i].v+1.1f*gpu[i].u)),0.f,1.f)
-            : gpu[i].v;
-        double diff=std::abs(shaded-ref[i].a);
+        // The CPU reference is the shaded alpha, so mirror Simulation::shade.
+        float shaded=gpu[i].v;
+        if(ink) shaded=std::clamp(1.f-std::exp(-6*(shaded+1.1f*gpu[i].u)),0.f,1.f);
+        if(phase){
+            float cold=std::clamp((.5f-gpu[i].u)*3.2f,0.f,1.f);
+            float frost=.82f+.18f*grain[i];
+            shaded=(1.f-shaded)*std::clamp(.40f+cold*1.05f,.40f,1.f)*frost;
+        }
+        double diff=std::abs(std::clamp(shaded,0.f,1.f)-ref[i].a);
         worst=std::max(worst,diff);
-        if(diff>1e-5) ++mismatched;
+        if(diff>1e-5){
+            if(mismatched==0)
+                std::printf("  first mismatch at (%d,%d): gpu u=%.6f v=%.6f shaded=%.6f ref=%.6f grain=%.6f\n",
+                            i%w,i/w,gpu[i].u,gpu[i].v,shaded,ref[i].a,grain[i]);
+            ++mismatched;
+        }
     }
     std::printf("%s: grid %dx%d, %d steps: max |gpu-cpu| = %.9g, cells over 1e-5: %d\n",
-                ink ? "ink" : "crystal",w,h,steps,worst,mismatched);
-    vkUnmapMemory(device,stateMem);
+                ink ? "ink" : phase ? "phase" : "crystal",w,h,steps,worst,mismatched);
+    vkUnmapMemory(device,resultMem);
     vkDestroyFence(device,fence,nullptr);
     vkDestroyCommandPool(device,commandPool,nullptr);
     vkDestroyPipeline(device,pipeline,nullptr);

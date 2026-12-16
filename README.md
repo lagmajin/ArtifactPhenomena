@@ -81,7 +81,7 @@ auto rgba = frost.render(24);
 |現象|次元|候補手法|
 |---|---|---|
 
-GPU 化は Vulkan Compute / GLSL から開始しています。crystal と ink の1ステップを gpu/crystal.comp と gpu/ink.comp に実装し、CPU 版を比較基準とするパリティテストを gpu/parity.cpp に用意しました。各ステップで読み書きのバッファを交換します。`make gpu-parity` で両カーネルの SPIR-V を生成して実行します（Vulkan のコンピュートデバイスと glslangValidator が必要）。MSYS2 では mingw-w64-ucrt-x86_64-vulkan-loader と vulkan-headers を導入します。残りのエフェクトは未移植です。
+GPU 化は Vulkan Compute / GLSL から開始しています。crystal、ink、phase の1ステップを gpu/crystal.comp、gpu/ink.comp、gpu/phase.comp に実装し、CPU 版を比較基準とするパリティテストを gpu/parity.cpp に用意しました。各ステップで読み書きのバッファを交換します。`make gpu-parity` で両カーネルの SPIR-V を生成して実行します（Vulkan のコンピュートデバイスと glslangValidator が必要）。MSYS2 では mingw-w64-ucrt-x86_64-vulkan-loader と vulkan-headers を導入します。残りのエフェクトは未移植です。
 
 ## 同一フレームから複数の素材を作る
 
