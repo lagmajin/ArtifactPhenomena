@@ -120,6 +120,8 @@ auto layer = bubble.render(48);
 
 ## 沈殿環（Liesegang）
 
+![Liesegang 環の成長](liesegang.png)
+
 `artifact::Liesegang` は外側電解質の拡散前線と経験的な縞間隔則から環を配置する簡略モデルです。化学反応や沈殿の素過程は解きません。
 
 ```cpp
