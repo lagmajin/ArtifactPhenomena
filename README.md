@@ -173,7 +173,7 @@ Growth は初期化時に 960×540 の到達時刻を計算し、描画時に補
 
 Coffee は160個の環状セルの間で色素の質量を移動させます。drySeconds で乾燥時間を指定します。接触線は乾燥の大半で留まり、終盤に最大40%後退します。後退した外側のセルは輸送から外れ、色素が沈着します。移動率は演出用です。
 
-Coil は [流量と断面積のノート](https://github.com/lagmajin/rendering-notes/blob/0fbf2ff69ae2ee19a2589f4ea2b546c0de80bd11/physics/jet-area.md) に沿い、落下速度から断面半径を計算します。flow は流量、speed は初速、gravity は重力加速度、turnsPerSecond は回転数、belt は下地の移動速度です。長さの単位は画像の高さです。直近10秒分を投影し、粘性による座屈や流体同士の衝突は計算しません。
+Coil は [流量と断面積のノート](https://github.com/lagmajin/rendering-notes/blob/0fbf2ff69ae2ee19a2589f4ea2b546c0de80bd11/physics/jet-area.md) に沿い、落下速度から断面半径を計算します。flow は流量、speed は初速、gravity は重力加速度、turnsPerSecond は回転数、belt は下地の移動速度です。長さの単位は画像の高さです。直近10秒分を投影します。ベルト速度が堆積速度に比べて遅いときは座屈して巻きが細かく折り畳まれる近似を入れています。流体同士の衝突は計算しません。
 
 ### マランゴニ流
 

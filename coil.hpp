@@ -19,8 +19,12 @@ struct Coil {
         float tau=std::min(age,fall);
         float lag=std::max(0.f,age-fall);
         float v=speed+gravity*tau;
-        float phase=2*pi*turnsPerSecond*release;
-        float radius=(speed+gravity*fall)/(2*pi*turnsPerSecond);
+        // Viscous buckling: when the belt carries the thread away slower than
+        // it is deposited, the jet coils more tightly and folds on itself.
+        float depositSpeed=speed+gravity*fall;
+        float buckle=std::clamp(1.f-belt/std::max(.01f,depositSpeed*.35f),0.f,1.f);
+        float phase=2*pi*turnsPerSecond*(1.f+1.4f*buckle)*release;
+        float radius=(speed+gravity*fall)/(2*pi*turnsPerSecond)*(1.f-.5f*buckle);
         float bend=std::pow(tau/fall,8.f)*radius;
         return {.28f-belt*lag+bend*std::cos(phase),
                 .11f+speed*tau+.5f*gravity*tau*tau,
