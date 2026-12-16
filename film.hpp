@@ -59,7 +59,8 @@ struct Film {
                 float flow=v-.18f*time+.09f*std::sin(5*u+3*v+time);
                 auto thickness=[&](int k){
                     float age=std::fmod(time+cells[k].phase,cells[k].burst);
-                    float base=thicknessNm*std::exp(-drainage*age);
+                    // The rim is thinner, so it drains faster than the centre.
+                    float base=thicknessNm*std::exp(-drainage*age*(1.f+.5f*best));
                     return base*(1+.55f*v+.09f*std::sin(11*flow)
                                  +.035f*std::sin(21*flow+6*u));
                 };

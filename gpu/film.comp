@@ -64,7 +64,8 @@ void main() {
     float nm = 0;
     for (int k = 0; k < 2; ++k) {
         float age = mod(time + phase[k], burst[k]);
-        float base = params.thicknessNm * exp(-params.drainage * age);
+        // The rim is thinner, so it drains faster than the centre.
+        float base = params.thicknessNm * exp(-params.drainage * age * (1. + .5 * best));
         float value = base * (1 + .55 * v + .09 * sin(11 * flow)
                               + .035 * sin(21 * flow + 6 * u));
         if (k == owner) nm = value;
@@ -73,16 +74,17 @@ void main() {
         // Shared wall: both films stack until the wall bursts, after which
         // the merged bubble carries the thicker film.
         float gap = abs(d[0] - d[1]);
+        float rim = 1. + .5 * best;
         float otherAge = mod(time + phase[owner == 0 ? 1 : 0], burst[owner == 0 ? 1 : 0]);
-        float other = params.thicknessNm * exp(-params.drainage * otherAge)
+        float other = params.thicknessNm * exp(-params.drainage * otherAge * rim)
                     * (1 + .55 * v + .09 * sin(11 * flow) + .035 * sin(21 * flow + 6 * u));
         if (wallIntact && gap < .05) nm += .5 * other;
         if (!wallIntact) {
             float age0 = mod(time + phase[0], burst[0]);
             float age1 = mod(time + phase[1], burst[1]);
-            float t0 = params.thicknessNm * exp(-params.drainage * age0)
+            float t0 = params.thicknessNm * exp(-params.drainage * age0 * rim)
                      * (1 + .55 * v + .09 * sin(11 * flow) + .035 * sin(21 * flow + 6 * u));
-            float t1 = params.thicknessNm * exp(-params.drainage * age1)
+            float t1 = params.thicknessNm * exp(-params.drainage * age1 * rim)
                      * (1 + .55 * v + .09 * sin(11 * flow) + .035 * sin(21 * flow + 6 * u));
             nm = max(t0, t1);
         }
