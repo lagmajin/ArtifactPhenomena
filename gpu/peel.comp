@@ -1,0 +1,44 @@
+#version 450
+// One step of the peel effect, mirroring Simulation::step() in phenomena.hpp.
+// The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    float du = 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    for (int k = 0; k < 4; ++k) du += src.cells[n[k]].x - c.x;
+
+    float height = c.x;
+    height += .20 * du;
+    height += .07 * c.y * (1. - height) * (.4 + .6 * gr.grain[i]);
+    height *= .9995;
+
+    int filmNeighbours = 0;
+    float neighbourHeight = 0;
+    for (int k = 0; k < 4; ++k) {
+        vec2 q = src.cells[n[k]];
+        if (q.y > .5) {
+            ++filmNeighbours;
+            neighbourHeight = max(neighbourHeight, q.x);
+        }
+    }
+    float coverage = c.y;
+    if (coverage < .5 && filmNeighbours > 0 && neighbourHeight > .12)
+        coverage = min(1., (neighbourHeight - .12) * (.6 + .8 * gr.grain[i]));
+    dst.cells[i] = vec2(clamp(height, 0., 1.), clamp(coverage, 0., 1.));
+}
