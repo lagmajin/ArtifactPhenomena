@@ -8,7 +8,7 @@
 
 namespace artifact {
 enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation,
-                    Leidenfrost };
+                    Leidenfrost, Sintering };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -252,6 +252,19 @@ class Simulation {
                     p.v=drop;
                     break;
                 }
+                case Effect::Sintering: {
+                    // Allen-Cahn ordering: u is the solid fraction. The
+                    // interface energy fills small pores quickly (high
+                    // curvature), coarsens large ones and rounds the compact,
+                    // so the powder densifies without any external load.
+                    float phi=p.u;
+                    // A small condensation bias keeps the compact from
+                    // evaporating while the pores still fill.
+                    float drive=phi*(phi-.5f)*(phi-1.f)-.12f*phi*(1.f-phi);
+                    p.u=std::clamp(phi+.15f*(.5f*du-drive),0.f,1.f);
+                    p.v=0;
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -286,6 +299,7 @@ public:
                        c.effect==Effect::Magnet ? std::clamp(std::min(c.width,c.height)/16,4,128) :
                        c.effect==Effect::Cavitation ? std::clamp(std::min(c.width,c.height)/24,3,64) :
                        c.effect==Effect::Leidenfrost ? std::clamp(std::min(c.width,c.height)/18,4,96) :
+                       c.effect==Effect::Sintering ? std::clamp(std::min(c.width,c.height)/24,3,64) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
             if(c.effect==Effect::Phase){
@@ -323,6 +337,16 @@ public:
             } else if(c.effect==Effect::Leidenfrost){
                 // A droplet on a dry hot plate: the film builds from zero.
                 initial[i]={0,a};
+            } else if(c.effect==Effect::Sintering){
+                // Porous powder compact: solid disc with a pore lattice.
+                float solid=a;
+                if(mask.empty() && a>0){
+                    float period=std::max(4.f,radius*.9f);
+                    float px=std::fmod(x,period)-period*.5f;
+                    float py=std::fmod(y,period)-period*.5f;
+                    if(px*px+py*py<period*period*.078f) solid=0;
+                }
+                initial[i]={solid,0};
             } else initial[i]={1-a,a};
         }
         state=next=initial;
@@ -356,6 +380,7 @@ public:
                 if(c.effect==Effect::Mycelium) v=std::min(1.f,v*1.35f);
                 if(c.effect==Effect::Peel) v=std::clamp(v*(.82f+.18f*state[i].u),0.f,1.f);
                 if(c.effect==Effect::Magnet) v=std::clamp(state[i].u*1.4f,0.f,1.f);
+                if(c.effect==Effect::Sintering) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Leidenfrost)
                     v=std::clamp(v+.60f*state[i].u*(1.f-v),0.f,1.f);
                 float cold=0;
