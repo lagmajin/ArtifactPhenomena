@@ -23,6 +23,7 @@ class Surface {
     const float strength;
     std::vector<Mass> initial,state,next;
     std::vector<Face> velocity;
+    std::vector<float> depth,divergence,pressure,pressureNext;
     int frame=0;
 
     static float random(unsigned i){
@@ -32,6 +33,7 @@ class Surface {
     void reset(){
         state=initial;
         std::fill(velocity.begin(),velocity.end(),Face{});
+        std::fill(depth.begin(),depth.end(),1.f);
         frame=0;
     }
     void step(){
@@ -47,6 +49,43 @@ class Surface {
                 float s=state[i].soap;
                 if(x+1<width) f.u=accelerate(f.u,s-state[i+1].soap);
                 if(y+1<height) f.v=accelerate(f.v,s-state[i+width].soap);
+            }
+        });
+        // Liquid depth follows the convergent tension-driven flow, then a
+        // Jacobi pressure projection removes the divergent part, so the
+        // advecting velocity is divergence-free (the return flow closes it).
+        tbb::parallel_for(0,height,[&](int y){
+            for(int x=0;x<width;x++){
+                int i=y*width+x;
+                float div=(x+1<width ? velocity[i].u : 0.f)-(x>0 ? velocity[i-1].u : 0.f)
+                         +(y+1<height ? velocity[i].v : 0.f)-(y>0 ? velocity[i-width].v : 0.f);
+                divergence[i]=div;
+                depth[i]=std::max(0.f,depth[i]-.5f*div);
+            }
+        });
+        std::fill(pressure.begin(),pressure.end(),0.f);
+        for(int it=0;it<12;it++){
+            tbb::parallel_for(0,height,[&](int y){
+                for(int x=0;x<width;x++){
+                    int i=y*width+x;
+                    float sum=0;
+                    int n=0;
+                    if(x>0){ sum+=pressure[i-1]; ++n; }
+                    if(x+1<width){ sum+=pressure[i+1]; ++n; }
+                    if(y>0){ sum+=pressure[i-width]; ++n; }
+                    if(y+1<height){ sum+=pressure[i+width]; ++n; }
+                    pressureNext[i]=n ? (sum-divergence[i])/n : 0.f;
+                }
+            });
+            pressure.swap(pressureNext);
+        }
+        tbb::parallel_for(0,height,[&](int y){
+            for(int x=0;x<width;x++){
+                int i=y*width+x;
+                if(x+1<width)
+                    velocity[i].u=std::clamp(velocity[i].u-(pressure[i+1]-pressure[i]),-.22f,.22f);
+                if(y+1<height)
+                    velocity[i].v=std::clamp(velocity[i].v-(pressure[i+width]-pressure[i]),-.22f,.22f);
             }
         });
         // Equal and opposite transfers on internal faces. No flow at walls.
@@ -75,6 +114,10 @@ public:
         initial.resize(w*h);
         velocity.resize(w*h);
         next.resize(w*h);
+        depth.resize(w*h);
+        divergence.resize(w*h);
+        pressure.resize(w*h);
+        pressureNext.resize(w*h);
         // Stratified droplets with a mottled distribution of two passive dyes.
         int spacing=std::clamp(std::min(w,h)/4,12,180);
         tbb::parallel_for(0,h,[&](int y){
@@ -123,6 +166,8 @@ public:
                 float sum=m.cyan+m.gold;
                 float t=sum>0 ? m.cyan/sum : 0;
                 float a=1-std::exp(-1.8f*sum);
+                // Thicker liquid reads as denser colour.
+                a=std::clamp(a*(.75f+.25f*depth[i]),0.f,1.f);
                 result[i]={a*(1-.95f*t),a*(.52f+.34f*t),a*(.12f+.86f*t),a};
             }
         });
