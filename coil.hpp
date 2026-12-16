@@ -26,9 +26,12 @@ struct Coil {
         float phase=2*pi*turnsPerSecond*(1.f+1.4f*buckle)*release;
         float radius=(speed+gravity*fall)/(2*pi*turnsPerSecond)*(1.f-.5f*buckle);
         float bend=std::pow(tau/fall,8.f)*radius;
+        // The jet flattens once it lands, so deposited discs are wider than
+        // the free jet while its cross-section stays flux-conserving.
+        float spread=1.f+.5f*std::min(1.f,lag*4.f);
         return {.28f-belt*lag+bend*std::cos(phase),
                 .11f+speed*tau+.5f*gravity*tau*tau,
-                bend*std::sin(phase),std::sqrt(flow/(pi*v))};
+                bend*std::sin(phase),std::sqrt(flow/(pi*v))*spread};
     }
     std::vector<RGBA> render(int w,int h,float seconds) const {
         if(w<1 || h<1 || w>16384 || h>16384 || !(seconds>=0 && seconds<3600)

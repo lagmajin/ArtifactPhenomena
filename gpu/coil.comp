@@ -37,9 +37,11 @@ vec4 point(float t, float release) {
     float radius = (params.speed + params.gravity * flight) / (2 * PI * params.turnsPerSecond)
                  * (1. - .5 * buckle);
     float bend = pow(tau / flight, 8.) * radius;
+    // The jet flattens once it lands.
+    float spread = 1. + .5 * min(1., lag * 4.);
     return vec4(.28 - params.belt * lag + bend * cos(phase),
                 .11 + params.speed * tau + .5 * params.gravity * tau * tau,
-                bend * sin(phase), sqrt(params.flow / (PI * v)));
+                bend * sin(phase), sqrt(params.flow / (PI * v)) * spread);
 }
 
 uint pack(float z) {
