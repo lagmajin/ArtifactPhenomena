@@ -124,7 +124,7 @@ int main(){
                      Effect::Mycelium,Effect::Peel,Effect::Magnet,
                      Effect::Cavitation,Effect::Leidenfrost,Effect::Sintering,
                      Effect::Granular,Effect::Paper,Effect::Electromigration,
-                     Effect::Dendrite,Effect::Buckling}){
+                     Effect::Dendrite,Effect::Buckling,Effect::Spiral}){
         Simulation sim({effect,96,64});
         auto zero=sim.render(0), later=sim.render(20);
         auto red=sim.shade({1,0,0,1});

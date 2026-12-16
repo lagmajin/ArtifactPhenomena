@@ -16,7 +16,7 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral"
 };
 enum class Alpha { Premultiplied, Straight };
 
@@ -36,7 +36,7 @@ public:
            name=="mycelium" || name=="peel" || name=="magnet" || name=="cavitation" ||
            name=="leidenfrost" || name=="sinter" || name=="granular" ||
            name=="paper" || name=="electromigration" || name=="dendrite" ||
-           name=="buckling"){
+           name=="buckling" || name=="spiral"){
             model=Model::Grid;
             auto effect=name=="crystal" ? Effect::Crystal :
                         name=="ink" ? Effect::Ink :
@@ -51,6 +51,7 @@ public:
                         name=="electromigration" ? Effect::Electromigration :
                         name=="dendrite" ? Effect::Dendrite :
                         name=="buckling" ? Effect::Buckling :
+                        name=="spiral" ? Effect::Spiral :
                         name=="cavitation" ? Effect::Cavitation : Effect::Reaction;
             grid.emplace(Config{effect,c.width,c.height,c.seed,c.stepsPerFrame},mask);
             return;

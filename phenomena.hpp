@@ -9,7 +9,7 @@
 namespace artifact {
 enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation,
                     Leidenfrost, Sintering, Granular, Paper, Electromigration,
-                    Dendrite, Buckling };
+                    Dendrite, Buckling, Spiral };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -318,6 +318,18 @@ class Simulation {
                     p.v=std::clamp(p.v-fineDown+fineIn+.04f*dv,0.f,1.f);
                     break;
                 }
+                case Effect::Spiral: {
+                    // Excitable medium (Barkley model): a fast activator u and
+                    // a slow inhibitor v. A broken wavefront cannot advance
+                    // straight, so its open end curls into a rotating spiral.
+                    float u=p.u, v=p.v;
+                    float reaction=20.f*u*(1.f-u)*(u-(v+.02f)/.75f);
+                    u=std::clamp(u+.12f*du+.015f*reaction,0.f,1.f);
+                    v=std::clamp(v+.015f*(u-v),0.f,1.f);
+                    p.u=u;
+                    p.v=v;
+                    break;
+                }
                 case Effect::Paper:
                 case Effect::Buckling: {
                     // u is the sheet height, v its velocity. Bending resists
@@ -463,6 +475,7 @@ public:
                 float rr=radius*(1+.18f*std::sin(3*ang+float(c.seed))+.10f*std::sin(8*ang));
                 spot=dx*dx+dy*dy<=rr*rr;
             }
+            if(c.effect==Effect::Spiral && mask.empty() && dy<0) spot=false;
             if(c.effect==Effect::Reaction){
                 unsigned id=(y/24)*1024+x/24+c.seed;
                 int sx=x%24-5-int(14*noise(id+1000000));
@@ -497,6 +510,9 @@ public:
             } else if(c.effect==Effect::Electromigration){
                 // A metal pad under a field applied across the frame.
                 initial[i]={1.f-float(x)/float(std::max(1,c.width-1)),a};
+            } else if(c.effect==Effect::Spiral){
+                // u is the activator, v the inhibitor; the seed is excited.
+                initial[i]={a,0};
             } else if(c.effect==Effect::Paper || c.effect==Effect::Buckling){
                 // A flat sheet patch with a little initial relief.
                 initial[i]={a,0};
@@ -548,6 +564,7 @@ public:
                 if(c.effect==Effect::Magnet) v=std::clamp(state[i].u*1.4f,0.f,1.f);
                 if(c.effect==Effect::Sintering) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Granular) v=std::clamp(state[i].u,0.f,1.f);
+                if(c.effect==Effect::Spiral) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Paper || c.effect==Effect::Buckling)
                     v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Electromigration) v=std::clamp(state[i].v,0.f,1.f);
