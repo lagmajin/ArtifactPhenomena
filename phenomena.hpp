@@ -9,7 +9,7 @@
 namespace artifact {
 enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation,
                     Leidenfrost, Sintering, Granular, Paper, Electromigration,
-                    Dendrite, Buckling, Spiral };
+                    Dendrite, Buckling, Spiral, Sandpile };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -318,6 +318,22 @@ class Simulation {
                     p.v=std::clamp(p.v-fineDown+fineIn+.04f*dv,0.f,1.f);
                     break;
                 }
+                case Effect::Sandpile: {
+                    // Abelian sandpile: a cell holding more than four grains
+                    // topples one grain to each neighbour. Driven from the
+                    // centre, the avalanches carve scars into the pile.
+                    float g=p.u*8.f;
+                    auto topple=[&](float value){
+                        return std::floor(std::max(0.f,value-4.f)/4.f);
+                    };
+                    float received=0;
+                    for(int j:{l,r,i+up,i+down}) received+=topple(state[j].u*8.f);
+                    float updated=g-4.f*topple(g)+received;
+                    if(x==w/2 && y==h/2) updated+=.8f;
+                    p.u=std::clamp(updated/8.f,0.f,1.f);
+                    p.v=0;
+                    break;
+                }
                 case Effect::Spiral: {
                     // Excitable medium (Barkley model): a fast activator u and
                     // a slow inhibitor v. A broken wavefront cannot advance
@@ -510,8 +526,8 @@ public:
             } else if(c.effect==Effect::Electromigration){
                 // A metal pad under a field applied across the frame.
                 initial[i]={1.f-float(x)/float(std::max(1,c.width-1)),a};
-            } else if(c.effect==Effect::Spiral){
-                // u is the activator, v the inhibitor; the seed is excited.
+            } else if(c.effect==Effect::Spiral || c.effect==Effect::Sandpile){
+                // u is the activator (or the pile height); v starts empty.
                 initial[i]={a,0};
             } else if(c.effect==Effect::Paper || c.effect==Effect::Buckling){
                 // A flat sheet patch with a little initial relief.
@@ -565,6 +581,7 @@ public:
                 if(c.effect==Effect::Sintering) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Granular) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Spiral) v=std::clamp(state[i].u,0.f,1.f);
+                if(c.effect==Effect::Sandpile) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Paper || c.effect==Effect::Buckling)
                     v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Electromigration) v=std::clamp(state[i].v,0.f,1.f);

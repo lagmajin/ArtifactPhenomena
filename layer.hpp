@@ -16,7 +16,7 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile"
 };
 enum class Alpha { Premultiplied, Straight };
 
@@ -36,7 +36,7 @@ public:
            name=="mycelium" || name=="peel" || name=="magnet" || name=="cavitation" ||
            name=="leidenfrost" || name=="sinter" || name=="granular" ||
            name=="paper" || name=="electromigration" || name=="dendrite" ||
-           name=="buckling" || name=="spiral"){
+           name=="buckling" || name=="spiral" || name=="sandpile"){
             model=Model::Grid;
             auto effect=name=="crystal" ? Effect::Crystal :
                         name=="ink" ? Effect::Ink :
@@ -52,6 +52,7 @@ public:
                         name=="dendrite" ? Effect::Dendrite :
                         name=="buckling" ? Effect::Buckling :
                         name=="spiral" ? Effect::Spiral :
+                        name=="sandpile" ? Effect::Sandpile :
                         name=="cavitation" ? Effect::Cavitation : Effect::Reaction;
             grid.emplace(Config{effect,c.width,c.height,c.seed,c.stepsPerFrame},mask);
             return;
