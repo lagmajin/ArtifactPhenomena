@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace artifact {
-enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium };
+enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -167,6 +167,31 @@ class Simulation {
                     p.v=biomass;
                     break;
                 }
+                case Effect::Peel: {
+                    // u is the film height, v is the film coverage. Bending
+                    // smooths the height while adhesion sites pull the film
+                    // up; the lifted edge spreads the film outward. Grain
+                    // gives the adhesion map its heterogeneity.
+                    float h=p.u;
+                    h+=.20f*du;
+                    h+=.07f*p.v*(1.f-h)*(.4f+.6f*grain[i]);
+                    h*=.9995f;
+                    int filmNeighbours=0;
+                    float neighbourHeight=0;
+                    auto probe=[&](int j){
+                        if(state[j].v>.5f){
+                            ++filmNeighbours;
+                            neighbourHeight=std::max(neighbourHeight,state[j].u);
+                        }
+                    };
+                    probe(l); probe(r); probe(i+up); probe(i+down);
+                    float coverage=p.v;
+                    if(coverage<.5f && filmNeighbours && neighbourHeight>.12f)
+                        coverage=std::min(1.f,(neighbourHeight-.12f)*(.6f+.8f*grain[i]));
+                    p.u=std::clamp(h,0.f,1.f);
+                    p.v=std::clamp(coverage,0.f,1.f);
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -197,6 +222,7 @@ public:
             int radius=c.effect==Effect::Crystal ? 0 :
                        c.effect==Effect::Ink ? std::clamp(std::min(c.width,c.height)/20,4,96) :
                        c.effect==Effect::Mycelium ? std::clamp(std::min(c.width,c.height)/30,3,64) :
+                       c.effect==Effect::Peel ? std::clamp(std::min(c.width,c.height)/24,3,64) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
             if(c.effect==Effect::Phase){
@@ -222,6 +248,9 @@ public:
             } else if(c.effect==Effect::Mycelium){
                 // Full nutrient field with a hypha seed.
                 initial[i]={1,a};
+            } else if(c.effect==Effect::Peel){
+                // A flat film patch; the height builds as it peels.
+                initial[i]={0,a};
             } else initial[i]={1-a,a};
         }
         state=next=initial;
@@ -253,6 +282,7 @@ public:
                 if(c.effect==Effect::Ink) v=1-std::exp(-6*(v+1.1f*state[i].u));
                 if(c.effect==Effect::Reaction) v*=2.6f;
                 if(c.effect==Effect::Mycelium) v=std::min(1.f,v*1.35f);
+                if(c.effect==Effect::Peel) v=std::clamp(v*(.82f+.18f*state[i].u),0.f,1.f);
                 float cold=0;
                 if(c.effect==Effect::Phase){
                     // Solid fraction. Freshly frozen ice near Tm is translucent;

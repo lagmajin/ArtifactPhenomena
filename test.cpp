@@ -121,7 +121,7 @@ int main(){
     }
     assert(animated>500);
     for(auto effect:{Effect::Crystal,Effect::Reaction,Effect::Ink,Effect::Phase,
-                     Effect::Mycelium}){
+                     Effect::Mycelium,Effect::Peel}){
         Simulation sim({effect,96,64});
         auto zero=sim.render(0), later=sim.render(20);
         auto red=sim.shade({1,0,0,1});
@@ -142,8 +142,10 @@ int main(){
         std::cout<<"changed pixels: "<<changed<<std::endl;
         assert(changed>20);
         Simulation masked({effect,2,2},{0,1,0,0});
-        // Phase alpha is temperature-modulated, so its solid seed is below 1.
-        float solidMin=effect==Effect::Phase ? .85f : .99f;
+        // Phase and peel modulate alpha by their second field, so their seed
+        // is not fully opaque.
+        float solidMin=effect==Effect::Phase ? .85f :
+                       effect==Effect::Peel ? .80f : .99f;
         assert(masked.render(0)[1].a>solidMin && masked.render(0)[0].a==0);
     }
 }

@@ -5,7 +5,7 @@ make all
 temporary=$(mktemp -d "$PWD/build/movie-test.XXXXXXXX")
 trap 'rm -rf -- "$temporary"' EXIT
 export MOVIE_DIR="$temporary"
-for effect in crystal film arc cracks rust coffee reaction ink coil surface phase mycelium; do
+for effect in crystal film arc cracks rust coffee reaction ink coil surface phase mycelium peel; do
     bash movie.sh "$effect"
 done
 bash reel.sh
