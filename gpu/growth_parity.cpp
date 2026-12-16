@@ -1,5 +1,6 @@
-// Runs the rust arrival-time relaxation on the GPU and compares the rendered
+// Runs the growth-family compute shaders on the GPU and compares the rendered
 // result with the CPU Growth, which stays the reference.
+// usage: growth_parity [shader.spv] [iterations] [rust|cracks]
 #include "growth.hpp"
 #include <vulkan/vulkan.h>
 #include <cstdint>
@@ -14,35 +15,53 @@ using namespace artifact;
     std::fprintf(stderr,"%s -> %d\n",#x,int(r_)); return 1; } } while (0)
 
 int main(int argc,char** argv){
-    const char* spirvPath=argc>1 ? argv[1] : "gpu/rust.spv";
-    const int iterations=argc>2 ? std::atoi(argv[2]) : 1500;
+    const bool cracks=argc>3 && std::strcmp(argv[3],"cracks")==0;
+    const char* spirvPath=argc>1 ? argv[1] : (cracks ? "gpu/cracks.spv" : "gpu/rust.spv");
+    int iterations=argc>2 ? std::atoi(argv[2]) : 1500;
+    iterations+=iterations%2; // the paint stage reads the first buffer
     constexpr int W=960,H=540;
     constexpr unsigned seed=42;
     auto hash=[](uint32_t x){
         x^=x>>16; x*=0x7feb352du; x^=x>>15; x*=0x846ca68bu; x^=x>>16;
         return float(x>>8)/16777216.f;
     };
+    auto hashU=[](uint32_t x){
+        x^=x>>16; x*=0x7feb352du; x^=x>>15; x*=0x846ca68bu; x^=x>>16;
+        return x;
+    };
     auto noise=[&](float x,float y){
         int i=int(std::floor(x)), j=int(std::floor(y));
         float u=x-i, v=y-j;
         u*=u*(3-2*u); v*=v*(3-2*v);
-        unsigned k=seed+i+4099*j;
+        unsigned k=seed+unsigned(i)+4099u*unsigned(j);
         return (1-v)*((1-u)*hash(k)+u*hash(k+1))+
                v*((1-u)*hash(k+4099)+u*hash(k+4100));
     };
-    std::vector<float> density(size_t(W)*H);
+    std::vector<float> density(size_t(W)*H), startNoise(size_t(W)*H);
     std::vector<float> initial(size_t(W)*H,std::numeric_limits<float>::infinity());
+    std::vector<uint32_t> ownerInit(size_t(W)*H,0xffffffffu);
     for(int y=0;y<H;++y)
     for(int x=0;x<W;++x){
-        density[size_t(y)*W+x]=.46f*noise(x/32.f,y/32.f)+.28f*noise(x/8.f,y/8.f)
-                              +.26f*hash(seed+y*W+x);
+        size_t i=size_t(y)*W+x;
+        density[i]=.46f*noise(x/32.f,y/32.f)+.28f*noise(x/8.f,y/8.f)
+                   +.26f*hash(seed+y*W+x);
+        startNoise[i]=.6f*noise(x/100.f,y/100.f);
     }
-    for(unsigned i=0;i<22u;++i){
-        int pos=int(hash(seed+i)*W*H)%(W*H);
-        initial[pos]=hash(seed+500+i)*1.8f;
+    if(cracks){
+        for(unsigned i=0;i<160u;++i){
+            int pos=int(hash(seed+i)*W*H)%(W*H);
+            initial[pos]=0;
+            ownerInit[pos]=i;
+        }
+    } else {
+        for(unsigned i=0;i<22u;++i){
+            int pos=int(hash(seed+i)*W*H)%(W*H);
+            initial[pos]=hash(seed+500+i)*1.8f;
+        }
     }
-    Growth cpu(Growth::Kind::Rust);
-    auto ref=cpu.render(W,H,2.5f);
+    Growth cpu(cracks ? Growth::Kind::Cracks : Growth::Kind::Rust);
+    const float seconds=cracks ? 4.f : 2.5f;
+    auto ref=cpu.render(W,H,seconds);
 
     std::ifstream spirvFile(spirvPath,std::ios::binary);
     if(!spirvFile){ std::fprintf(stderr,"cannot open %s\n",spirvPath); return 1; }
@@ -83,6 +102,7 @@ int main(int argc,char** argv){
     VkPhysicalDeviceMemoryProperties memory;
     vkGetPhysicalDeviceMemoryProperties(physical,&memory);
     const VkDeviceSize fieldBytes=sizeof(float)*size_t(W)*H;
+    const VkDeviceSize ownerBytes=sizeof(uint32_t)*size_t(W)*H;
     bool failed=false;
     auto makeBuffer=[&](VkDeviceSize size){
         VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
@@ -112,29 +132,37 @@ int main(int argc,char** argv){
     };
     auto [arrivalA,arrivalAMem]=makeBuffer(fieldBytes);
     auto [arrivalB,arrivalBMem]=makeBuffer(fieldBytes);
+    auto [ownerA,ownerAMem]=makeBuffer(ownerBytes);
+    auto [ownerB,ownerBMem]=makeBuffer(ownerBytes);
     auto [densityBuf,densityMem]=makeBuffer(fieldBytes);
+    auto [startBuf,startMem]=makeBuffer(fieldBytes);
     if(failed){ std::fprintf(stderr,"buffer allocation failed\n"); return 1; }
     void* mapped=nullptr;
-    VK(vkMapMemory(device,arrivalAMem,0,fieldBytes,0,&mapped));
-    std::memcpy(mapped,initial.data(),fieldBytes);
-    vkUnmapMemory(device,arrivalAMem);
-    VK(vkMapMemory(device,densityMem,0,fieldBytes,0,&mapped));
-    std::memcpy(mapped,density.data(),fieldBytes);
-    vkUnmapMemory(device,densityMem);
+    auto upload=[&](VkDeviceMemory mem,VkDeviceSize bytes,const void* data){
+        VK(vkMapMemory(device,mem,0,bytes,0,&mapped));
+        std::memcpy(mapped,data,bytes);
+        vkUnmapMemory(device,mem);
+        return 0;
+    };
+    if(upload(arrivalAMem,fieldBytes,initial.data())) return 1;
+    if(upload(ownerAMem,ownerBytes,ownerInit.data())) return 1;
+    if(upload(densityMem,fieldBytes,density.data())) return 1;
+    if(upload(startMem,fieldBytes,startNoise.data())) return 1;
 
-    VkDescriptorSetLayoutBinding bindings[3]{};
-    for(int i=0;i<3;++i){
+    const int bindingCount=cracks ? 6 : 3;
+    std::vector<VkDescriptorSetLayoutBinding> bindings(bindingCount);
+    for(int i=0;i<bindingCount;++i){
         bindings[i].binding=i;
         bindings[i].descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         bindings[i].descriptorCount=1;
         bindings[i].stageFlags=VK_SHADER_STAGE_COMPUTE_BIT;
     }
     VkDescriptorSetLayoutCreateInfo lci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-    lci.bindingCount=3;
-    lci.pBindings=bindings;
+    lci.bindingCount=bindingCount;
+    lci.pBindings=bindings.data();
     VkDescriptorSetLayout setLayout;
     VK(vkCreateDescriptorSetLayout(device,&lci,nullptr,&setLayout));
-    VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,3};
+    VkDescriptorPoolSize poolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,uint32_t(bindingCount)};
     VkDescriptorPoolCreateInfo pci{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pci.maxSets=1;
     pci.poolSizeCount=1;
@@ -153,7 +181,7 @@ int main(int argc,char** argv){
     smci.pCode=reinterpret_cast<const uint32_t*>(spirv.data());
     VkShaderModule shader;
     VK(vkCreateShaderModule(device,&smci,nullptr,&shader));
-    VkPushConstantRange range{VK_SHADER_STAGE_COMPUTE_BIT,0,8};
+    VkPushConstantRange range{VK_SHADER_STAGE_COMPUTE_BIT,0,uint32_t(sizeof(int32_t)*(cracks?3:2))};
     VkPipelineLayoutCreateInfo plci{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     plci.setLayoutCount=1;
     plci.pSetLayouts=&setLayout;
@@ -183,14 +211,23 @@ int main(int argc,char** argv){
     VkFence fence;
     VK(vkCreateFence(device,&fci,nullptr,&fence));
 
-    VkBuffer in=arrivalA, out=arrivalB;
-    VkDeviceMemory inMem=arrivalAMem, outMem=arrivalBMem;
-    int32_t size[2]={W,H};
-    for(int it=0;it<iterations;++it){
-        VkDescriptorBufferInfo info[3]{
-            {in,0,VK_WHOLE_SIZE},{out,0,VK_WHOLE_SIZE},{densityBuf,0,VK_WHOLE_SIZE}};
-        VkWriteDescriptorSet writes[3]{};
-        for(int i=0;i<3;++i){
+    VkBuffer in=arrivalA, out=arrivalB, ownerIn=ownerA, ownerOut=ownerB;
+    int32_t params[3]={W,H,0};
+    auto dispatch=[&](VkBuffer src,VkBuffer dst,VkBuffer ownIn,VkBuffer ownOut,int stage){
+        std::vector<VkDescriptorBufferInfo> info(bindingCount);
+        info[0]={src,0,VK_WHOLE_SIZE};
+        if(cracks){
+            info[1]={ownIn,0,VK_WHOLE_SIZE};
+            info[2]={dst,0,VK_WHOLE_SIZE};
+            info[3]={ownOut,0,VK_WHOLE_SIZE};
+            info[4]={densityBuf,0,VK_WHOLE_SIZE};
+            info[5]={startBuf,0,VK_WHOLE_SIZE};
+        } else {
+            info[1]={dst,0,VK_WHOLE_SIZE};
+            info[2]={densityBuf,0,VK_WHOLE_SIZE};
+        }
+        std::vector<VkWriteDescriptorSet> writes(bindingCount);
+        for(int i=0;i<bindingCount;++i){
             writes[i].sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
             writes[i].dstSet=set;
             writes[i].dstBinding=i;
@@ -198,45 +235,72 @@ int main(int argc,char** argv){
             writes[i].descriptorType=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
             writes[i].pBufferInfo=&info[i];
         }
-        vkUpdateDescriptorSets(device,3,writes,0,nullptr);
+        vkUpdateDescriptorSets(device,bindingCount,writes.data(),0,nullptr);
+        params[2]=stage;
         VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        VK(vkBeginCommandBuffer(command,&bi));
+        if(vkBeginCommandBuffer(command,&bi)!=VK_SUCCESS) return false;
         vkCmdBindPipeline(command,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline);
         vkCmdBindDescriptorSets(command,VK_PIPELINE_BIND_POINT_COMPUTE,pipelineLayout,
                                 0,1,&set,0,nullptr);
-        vkCmdPushConstants(command,pipelineLayout,VK_SHADER_STAGE_COMPUTE_BIT,
-                           0,sizeof(size),size);
+        vkCmdPushConstants(command,pipelineLayout,VK_SHADER_STAGE_COMPUTE_BIT,0,
+                           uint32_t(sizeof(int32_t)*(cracks?3:2)),params);
         vkCmdDispatch(command,(W+15)/16,(H+15)/16,1);
         VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         barrier.srcAccessMask=VK_ACCESS_SHADER_WRITE_BIT;
         barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT;
         vkCmdPipelineBarrier(command,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                              VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,0,1,&barrier,0,nullptr,0,nullptr);
-        VK(vkEndCommandBuffer(command));
+        if(vkEndCommandBuffer(command)!=VK_SUCCESS) return false;
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount=1;
         submit.pCommandBuffers=&command;
-        VK(vkQueueSubmit(queue,1,&submit,fence));
-        VK(vkWaitForFences(device,1,&fence,VK_TRUE,UINT64_MAX));
-        VK(vkResetFences(device,1,&fence));
+        if(vkQueueSubmit(queue,1,&submit,fence)!=VK_SUCCESS) return false;
+        if(vkWaitForFences(device,1,&fence,VK_TRUE,UINT64_MAX)!=VK_SUCCESS) return false;
+        vkResetFences(device,1,&fence);
+        return true;
+    };
+    for(int it=0;it<iterations;++it){
+        if(!dispatch(in,out,ownerIn,ownerOut,0)) return 1;
         std::swap(in,out);
-        std::swap(inMem,outMem);
+        std::swap(ownerIn,ownerOut);
     }
-    VK(vkMapMemory(device,inMem,0,fieldBytes,0,&mapped));
+    // Even count: `in` holds the converged field. The paint stage reads it and
+    // writes into the other buffer.
+    if(cracks && !dispatch(in,out,ownerIn,ownerOut,1)) return 1;
+
+    VkDeviceMemory resultMem=cracks ? arrivalBMem : arrivalAMem;
+    VK(vkMapMemory(device,resultMem,0,fieldBytes,0,&mapped));
     auto arrival=static_cast<const float*>(mapped);
     double worst=0;
     int mismatched=0;
+    double sumGpu=0, sumCpu=0;
+    const double tolerance=1e-3;
     for(int i=0;i<W*H;++i){
-        float age=2.5f-arrival[i], d=density[i];
-        float a=std::clamp(age*6.f,0.f,1.f);
-        float fresh=std::exp(-std::max(0.f,age)*1.6f);
-        a*=.7f+.3f*d;
+        float a;
+        if(cracks){
+            a=std::clamp((seconds-arrival[i])*6.f,0.f,1.f);
+        } else {
+            float age=seconds-arrival[i], d=density[i];
+            a=std::clamp(age*6.f,0.f,1.f);
+            float fresh=std::exp(-std::max(0.f,age)*1.6f);
+            a*=.7f+.3f*d;
+        }
+        sumGpu+=a;
+        sumCpu+=ref[i].a;
         double diff=std::abs(double(a)-double(ref[i].a));
         worst=std::max(worst,diff);
-        if(diff>1e-3) ++mismatched;
+        if(diff>tolerance) ++mismatched;
     }
-    std::printf("rust: %dx%d, %d relaxations: max |gpu-cpu| = %.9g, cells over 1e-3: %d\n",
-                W,H,iterations,worst,mismatched);
+    double meanGpu=sumGpu/(double(W)*H), meanCpu=sumCpu/(double(W)*H);
+    std::printf("%s: %dx%d, %d relaxations: max |gpu-cpu| = %.9g, cells over %g: %d, "
+                "mean alpha gpu=%.5f cpu=%.5f\n",
+                cracks ? "cracks" : "rust",W,H,iterations,worst,tolerance,mismatched,
+                meanGpu,meanCpu);
+    if(cracks){
+        // Owner ties cannot match the sequential priority queue exactly, so
+        // the crack pattern is compared by its line density.
+        return std::abs(meanGpu-meanCpu)>.01 ? 1 : 0;
+    }
     vkDestroyFence(device,fence,nullptr);
     vkDestroyCommandPool(device,commandPool,nullptr);
     vkDestroyPipeline(device,pipeline,nullptr);
@@ -244,12 +308,6 @@ int main(int argc,char** argv){
     vkDestroyShaderModule(device,shader,nullptr);
     vkDestroyDescriptorPool(device,pool,nullptr);
     vkDestroyDescriptorSetLayout(device,setLayout,nullptr);
-    vkDestroyBuffer(device,arrivalA,nullptr);
-    vkDestroyBuffer(device,arrivalB,nullptr);
-    vkDestroyBuffer(device,densityBuf,nullptr);
-    vkFreeMemory(device,arrivalAMem,nullptr);
-    vkFreeMemory(device,arrivalBMem,nullptr);
-    vkFreeMemory(device,densityMem,nullptr);
     vkDestroyDevice(device,nullptr);
     vkDestroyInstance(instance,nullptr);
     return mismatched ? 1 : 0;

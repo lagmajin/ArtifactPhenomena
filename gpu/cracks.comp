@@ -1,0 +1,54 @@
+#version 450
+// Arrival times and domain owners for the cracks effect, mirroring
+// Growth::fronts() in growth.hpp. The CPU priority queue is sequential, so the
+// GPU relaxes in parallel; the owner travels with the best predecessor.
+//   stage 0: one relaxation sweep
+//   stage 1: paint the crack lines where two owners meet (gathered, so the
+//            result does not depend on the order of the sources)
+// Floating-point order differs from the CPU, so ties can pick another
+// predecessor.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer ArrivalIn { float arrival[]; } aIn;
+layout(std430, binding=1) readonly buffer OwnerIn { uint owner[]; } oIn;
+layout(std430, binding=2) buffer ArrivalOut { float arrivalNext[]; } aOut;
+layout(std430, binding=3) buffer OwnerOut { uint ownerNext[]; } oOut;
+layout(std430, binding=4) readonly buffer Density { float density[]; } den;
+layout(std430, binding=5) readonly buffer StartNoise { float startNoise[]; } sn;
+
+layout(push_constant) uniform Params { ivec2 size; int stage; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    if (params.stage == 0) {
+        float best = aIn.arrival[i];
+        uint bestOwner = oIn.owner[i];
+        float resistance = .15 + 2.8 * den.density[i] * den.density[i];
+        for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx) {
+            if (dx == 0 && dy == 0) continue;
+            int x = p.x + dx, y = p.y + dy;
+            if (x < 0 || x >= w || y < 0 || y >= h) continue;
+            float step = (dx != 0 && dy != 0) ? 1.414214 : 1.;
+            float cand = aIn.arrival[y * w + x] + resistance * step / 32.;
+            if (cand < best) { best = cand; bestOwner = oIn.owner[y * w + x]; }
+        }
+        aOut.arrivalNext[i] = best;
+        oOut.ownerNext[i] = bestOwner;
+    } else {
+        float best = 1.0 / 0.0;
+        for (int sy = p.y - 3; sy <= p.y + 3; ++sy)
+        for (int sx = p.x - 3; sx <= p.x + 3; ++sx) {
+            if (sx < 0 || sx >= w - 1 || sy < 0 || sy >= h - 1) continue;
+            int s = sy * w + sx;
+            if (oIn.owner[s] == oIn.owner[s + 1] && oIn.owner[s] == oIn.owner[s + w])
+                continue;
+            float start = aIn.arrival[s] * .28 + float(sx) * .0028 + sn.startNoise[s];
+            best = min(best, start + .48 * length(vec2(sx - p.x, sy - p.y)));
+        }
+        aOut.arrivalNext[i] = best;
+    }
+}
