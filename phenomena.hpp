@@ -222,7 +222,11 @@ class Simulation {
                     float h=p.u, vel=p.v;
                     // Grain perturbs the surface so the unstable wavelength
                     // has something to amplify.
-                    float accel=.30f*h*(1.f-h)+.50f*du+.04f*(grain[i]-.5f)*h;
+                    // Competing spikes: growth is suppressed where the
+                    // neighbourhood is already high, so peaks separate.
+                    float around=.25f*(state[l].u+state[r].u+state[i+up].u+state[i+down].u);
+                    float accel=.30f*h*(1.f-h)-.25f*h*around+.50f*du
+                               +.04f*(grain[i]-.5f)*h;
                     vel=(vel+accel*.35f)*.965f;
                     h=std::clamp(h+vel*.35f,0.f,1.f);
                     p.u=h;

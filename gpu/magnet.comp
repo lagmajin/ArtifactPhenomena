@@ -27,7 +27,11 @@ void main() {
     for (int k = 0; k < 2; ++k) du += src.cells[hx[k]].x - c.x;
 
     float g = gr.grain[i];
-    float accel = .30 * c.x * (1. - c.x) + .50 * du + .04 * (g - .5) * c.x;
+    // Competing spikes: growth is suppressed where the neighbourhood is high.
+    float around = .25 * (src.cells[l].x + src.cells[r].x
+                        + src.cells[i + up].x + src.cells[i + down].x);
+    float accel = .30 * c.x * (1. - c.x) - .25 * c.x * around + .50 * du
+                + .04 * (g - .5) * c.x;
     float vel = (c.y + accel * .35) * .965;
     float height = clamp(c.x + vel * .35, 0., 1.);
     dst.cells[i] = vec2(height, vel);

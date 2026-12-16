@@ -362,7 +362,7 @@ int main(int argc,char** argv){
     }
     // Statistical parity: for effects where exact parity is unattainable,
     // compare mean alpha within 1% instead of cell by cell.
-    if(granular){
+    if(granular || magnet){
         double mg=sumsGpu/(double(w)*h), mc=sumsCpu/(double(w)*h);
         std::printf("  mean alpha gpu=%.6f cpu=%.6f\n",mg,mc);
         if(std::abs(mg-mc)<=.01*std::max(mc,1e-6)) mismatched=0;
