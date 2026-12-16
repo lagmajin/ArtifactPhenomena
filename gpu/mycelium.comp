@@ -1,0 +1,44 @@
+#version 450
+// One step of the mycelium effect, mirroring Simulation::step() in
+// phenomena.hpp. The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    int side = (p.y % 2 == 1) ? r : l;
+    float du = 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    for (int k = 0; k < 4; ++k) du += src.cells[n[k]].x - c.x;
+    int hx[2] = int[2](side + up, side + down);
+    for (int k = 0; k < 2; ++k) du += src.cells[hx[k]].x - c.x;
+
+    int neighbours[6] = int[6](l, r, i + up, i + down, side + up, side + down);
+    int tips = 0;
+    for (int k = 0; k < 6; ++k) tips += src.cells[neighbours[k]].y > .05 ? 1 : 0;
+    float nutrient = max(0., c.x + du * .04);
+    float biomass = c.y;
+    if (biomass > .05) {
+        nutrient -= .09 * min(1., biomass);
+    } else if (tips > 0 && nutrient > .15) {
+        // Isolated tips grow fastest; a seed disc still sprouts.
+        float focus = tips == 1 ? 1. : tips == 2 ? .15 : .02;
+        float grow = .22 * nutrient * focus * (.35 + .65 * gr.grain[i]);
+        biomass = min(1., grow);
+        nutrient -= grow * .5;
+    }
+    dst.cells[i] = vec2(clamp(nutrient, 0., 1.), biomass);
+}

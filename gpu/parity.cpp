@@ -19,8 +19,10 @@ struct Cell { float u,v; };
 int main(int argc,char** argv){
     bool ink=argc>1 && std::strcmp(argv[1],"ink")==0;
     bool phase=argc>1 && std::strcmp(argv[1],"phase")==0;
+    bool mycelium=argc>1 && std::strcmp(argv[1],"mycelium")==0;
     const char* spirvPath=argc>2 ? argv[2] :
-        (ink ? "gpu/ink.spv" : phase ? "gpu/phase.spv" : "gpu/crystal.spv");
+        (ink ? "gpu/ink.spv" : phase ? "gpu/phase.spv" :
+         mycelium ? "gpu/mycelium.spv" : "gpu/crystal.spv");
     constexpr int w=128,h=96,seed=42;
     const int steps=argc>3 ? std::atoi(argv[3]) : 12;
     // Mirror the CPU initial state and grain (crystal seed is one pixel).
@@ -31,7 +33,8 @@ int main(int argc,char** argv){
     std::vector<float> grain(size_t(w)*h);
     std::vector<Cell> init(size_t(w)*h);
     const int radius=ink ? std::clamp(std::min(w,h)/20,4,96) :
-                         phase ? std::clamp(std::min(w,h)/24,3,48) : 0;
+                         phase ? std::clamp(std::min(w,h)/24,3,48) :
+                         mycelium ? std::clamp(std::min(w,h)/30,3,64) : 0;
     for(int i=0;i<w*h;++i){
         int x=i%w,y=i/w;
         if(phase){
@@ -53,10 +56,11 @@ int main(int argc,char** argv){
         }
         if(phase)
             init[i]={std::clamp(.36f-.09f*a+(grain[i]-.5f)*.05f,0.f,1.f),1-a};
-        else init[i]=ink ? Cell{0,a} : Cell{1-a,a};
+        else init[i]=ink ? Cell{0,a} : mycelium ? Cell{1,a} : Cell{1-a,a};
     }
     // CPU reference: one step per frame so any step count can be compared.
-    Simulation cpu({ink ? Effect::Ink : phase ? Effect::Phase : Effect::Crystal,
+    Simulation cpu({ink ? Effect::Ink : phase ? Effect::Phase :
+                    mycelium ? Effect::Mycelium : Effect::Crystal,
                     w,h,seed,1});
     auto ref=cpu.render(steps);
 
@@ -246,6 +250,9 @@ int main(int argc,char** argv){
     auto gpu=static_cast<const Cell*>(mapped);
     double worst=0;
     int mismatched=0;
+    // Mycelium branches on hard thresholds, so a 1e-8 rounding difference
+    // flips a tip decision and amplifies; the smooth fields stay at 1e-5.
+    const double tolerance=mycelium ? 2e-3 : 1e-5;
     for(int i=0;i<w*h;++i){
         // The CPU reference is the shaded alpha, so mirror Simulation::shade.
         float shaded=gpu[i].v;
@@ -255,17 +262,19 @@ int main(int argc,char** argv){
             float frost=.82f+.18f*grain[i];
             shaded=(1.f-shaded)*std::clamp(.40f+cold*1.05f,.40f,1.f)*frost;
         }
+        if(mycelium) shaded=std::min(1.f,shaded*1.35f);
         double diff=std::abs(std::clamp(shaded,0.f,1.f)-ref[i].a);
         worst=std::max(worst,diff);
-        if(diff>1e-5){
+        if(diff>tolerance){
             if(mismatched==0)
                 std::printf("  first mismatch at (%d,%d): gpu u=%.6f v=%.6f shaded=%.6f ref=%.6f grain=%.6f\n",
                             i%w,i/w,gpu[i].u,gpu[i].v,shaded,ref[i].a,grain[i]);
             ++mismatched;
         }
     }
-    std::printf("%s: grid %dx%d, %d steps: max |gpu-cpu| = %.9g, cells over 1e-5: %d\n",
-                ink ? "ink" : phase ? "phase" : "crystal",w,h,steps,worst,mismatched);
+    std::printf("%s: grid %dx%d, %d steps: max |gpu-cpu| = %.9g, cells over %g: %d\n",
+                ink ? "ink" : phase ? "phase" : mycelium ? "mycelium" : "crystal",
+                w,h,steps,worst,tolerance,mismatched);
     vkUnmapMemory(device,resultMem);
     vkDestroyFence(device,fence,nullptr);
     vkDestroyCommandPool(device,commandPool,nullptr);
