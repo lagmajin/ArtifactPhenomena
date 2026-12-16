@@ -9,6 +9,8 @@ Prints, per file:
             its four neighbours)
   spacing   mean nearest-neighbour distance between peaks, in pixels
             (0 when there are fewer than two peaks)
+  aniso     horizontal / vertical gradient energy ratio (1 is isotropic)
+  edges     fraction of pixels with a gradient magnitude above 32/255
 """
 import math
 import sys
@@ -58,13 +60,27 @@ def metrics(path):
                     best = d
             total += math.sqrt(best)
         spacing = total / len(peaks)
-    return mean, entropy, len(peaks), spacing
+
+    gx = gy = 0.0
+    edges = 0
+    for y in range(1, h - 1):
+        for x in range(1, w - 1):
+            i = y * w + x
+            dx = (alpha[i + 1] - alpha[i - 1]) / 510.0
+            dy = (alpha[i + w] - alpha[i - w]) / 510.0
+            gx += dx * dx
+            gy += dy * dy
+            if dx * dx + dy * dy > (32.0 / 255) ** 2:
+                edges += 1
+    aniso = gx / gy if gy > 0 else 0.0
+    return mean, entropy, len(peaks), spacing, aniso, edges / n
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     for name in sys.argv[1:]:
-        mean, entropy, peaks, spacing = metrics(name)
+        mean, entropy, peaks, spacing, aniso, edges = metrics(name)
         print(f"{Path(name).name}: mean={mean:.4f} entropy={entropy:.6f} "
-              f"peaks={peaks} spacing={spacing:.2f}")
+              f"peaks={peaks} spacing={spacing:.2f} aniso={aniso:.3f} "
+              f"edges={edges:.4f}")
