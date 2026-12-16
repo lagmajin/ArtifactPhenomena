@@ -43,6 +43,13 @@ struct Coffee {
                     mobile[i]-=transfer;
                     mobile[i+1]+=transfer;
                 }
+                // Capillary backflow replaces the liquid lost at the rim, so
+                // pigment circulates instead of only moving outward.
+                if(i>0 && r>.5){
+                    double back=mobile[i]*dt*.5*(r-.5);
+                    mobile[i]-=back;
+                    mobile[i-1]+=back;
+                }
             }
         }
         for(int i=0;i<bins;i++) fixed[i]+=mobile[i];
