@@ -1,0 +1,44 @@
+#version 450
+// One step of the buckling effect, mirroring Simulation::step() in
+// phenomena.hpp. It shares the 13-point biharmonic case with paper but uses
+// stronger compression and an adhesion restoring force.
+// The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    float du = 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    for (int k = 0; k < 4; ++k) du += src.cells[n[k]].x - c.x;
+
+    // 13-point biharmonic stencil of the height, clamped at the edges.
+    int cx = clamp(p.x, 0, w - 1), cy = clamp(p.y, 0, h - 1);
+    int ox[13] = int[13](0, -1, 1, 0, 0, -1, 1, -1, 1, -2, 2, 0, 0);
+    int oy[13] = int[13](0, 0, 0, -1, 1, -1, -1, 1, 1, 0, 0, -2, 2);
+    float wt[13] = float[13](20., -8., -8., -8., -8., 2., 2., 2., 2., 1., 1., 1., 1.);
+    float bi = 0;
+    for (int k = 0; k < 13; ++k)
+        bi += wt[k] * src.cells[clamp(cy + oy[k], 0, h - 1) * w +
+                               clamp(cx + ox[k], 0, w - 1)].x;
+
+    float g = gr.grain[i];
+    float accel = -.20 * bi + .80 * du - .14 * c.y - .10 * c.x * g
+                + .04 * (g - .5);
+    float vel = c.y + accel * .5;
+    float height = clamp(c.x + vel * .5, 0., 1.);
+    dst.cells[i] = vec2(height, vel);
+}

@@ -29,6 +29,7 @@ int main(int argc,char** argv){
     bool paper=argc>1 && std::strcmp(argv[1],"paper")==0;
     bool em=argc>1 && std::strcmp(argv[1],"electromigration")==0;
     bool dendrite=argc>1 && std::strcmp(argv[1],"dendrite")==0;
+    bool buckling=argc>1 && std::strcmp(argv[1],"buckling")==0;
     const char* spirvPath=argc>2 ? argv[2] :
         (ink ? "gpu/ink.spv" : phase ? "gpu/phase.spv" :
          mycelium ? "gpu/mycelium.spv" : peel ? "gpu/peel.spv" :
@@ -36,7 +37,7 @@ int main(int argc,char** argv){
          leidenfrost ? "gpu/leidenfrost.spv" : sinter ? "gpu/sinter.spv" :
          granular ? "gpu/granular.spv" : paper ? "gpu/paper.spv" :
          em ? "gpu/electromigration.spv" : dendrite ? "gpu/dendrite.spv" :
-         "gpu/crystal.spv");
+         buckling ? "gpu/buckling.spv" : "gpu/crystal.spv");
     constexpr int w=128,h=96,seed=42;
     const int steps=argc>3 ? std::atoi(argv[3]) : 12;
     // Mirror the CPU initial state and grain (crystal seed is one pixel).
@@ -56,7 +57,8 @@ int main(int argc,char** argv){
                          sinter ? std::clamp(std::min(w,h)/24,3,64) :
                          granular ? 9 :
                          paper ? std::clamp(std::min(w,h)/6,6,160) : em ? 9 :
-                         dendrite ? 2 : 0;
+                         dendrite ? 2 :
+                         buckling ? std::clamp(std::min(w,h)/5,6,180) : 0;
     for(int i=0;i<w*h;++i){
         int x=i%w,y=i/w;
         if(phase || dendrite){
@@ -86,7 +88,7 @@ int main(int argc,char** argv){
         else if(granular)
             // Large grains in a loosely packed fine bed.
             init[i]={a,.6f*(1-a)};
-        else if(paper)
+        else if(paper || buckling)
             // A flat sheet patch with a little initial relief.
             init[i]={a,0};
         else if(em)
@@ -116,7 +118,8 @@ int main(int argc,char** argv){
                     granular ? Effect::Granular :
                     paper ? Effect::Paper :
                     em ? Effect::Electromigration :
-                    dendrite ? Effect::Dendrite : Effect::Crystal,
+                    dendrite ? Effect::Dendrite :
+                    buckling ? Effect::Buckling : Effect::Crystal,
                     w,h,seed,1});
     auto ref=cpu.render(steps);
 
@@ -308,7 +311,10 @@ int main(int argc,char** argv){
     int mismatched=0;
     // Mycelium branches on hard thresholds, so a 1e-8 rounding difference
     // flips a tip decision and amplifies; the smooth fields stay at 1e-5.
-    const double tolerance=mycelium ? 2e-3 : 1e-5;
+    // Mycelium branches on hard thresholds; buckling is a stiff wave
+    // equation. Rounding differences amplify there, so they get wider
+    // tolerances than the smooth fields.
+    const double tolerance=mycelium ? 2e-3 : buckling ? 1e-4 : 1e-5;
     for(int i=0;i<w*h;++i){
         // The CPU reference is the shaded alpha, so mirror Simulation::shade.
         float shaded=gpu[i].v;
@@ -325,7 +331,8 @@ int main(int argc,char** argv){
             shaded=std::clamp(shaded+.60f*gpu[i].u*(1.f-shaded),0.f,1.f);
         if(sinter) shaded=std::clamp(gpu[i].u,0.f,1.f);
         if(granular) shaded=std::clamp(gpu[i].u,0.f,1.f);
-        if(paper || em) shaded=std::clamp(em ? gpu[i].v : gpu[i].u,0.f,1.f);
+        if(paper || buckling || em)
+            shaded=std::clamp(em ? gpu[i].v : gpu[i].u,0.f,1.f);
         double diff=std::abs(std::clamp(shaded,0.f,1.f)-ref[i].a);
         worst=std::max(worst,diff);
         if(diff>tolerance){
@@ -341,7 +348,7 @@ int main(int argc,char** argv){
                 cavitation ? "cavitation" : leidenfrost ? "leidenfrost" :
                 sinter ? "sinter" : granular ? "granular" :
                 paper ? "paper" : em ? "electromigration" :
-                dendrite ? "dendrite" : "crystal",
+                dendrite ? "dendrite" : buckling ? "buckling" : "crystal",
                 w,h,steps,worst,tolerance,mismatched);
     vkUnmapMemory(device,resultMem);
     vkDestroyFence(device,fence,nullptr);
