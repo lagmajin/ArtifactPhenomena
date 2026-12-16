@@ -17,8 +17,17 @@ check: all build/test
 	./build/render crystal 32 > /dev/null
 	python3 test_cli.py
 
-.PHONY: stress check-movies
+.PHONY: stress check-movies gpu-parity
 stress: build/stress
 	./build/stress
 check-movies: all
 	bash test_movies.sh
+
+# Needs a Vulkan compute device and glslangValidator; not part of check.
+gpu-parity: build/gpu_parity gpu/crystal.spv
+	./build/gpu_parity gpu/crystal.spv
+build/gpu_parity: gpu/parity.cpp gpu/crystal.comp phenomena.hpp
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
+gpu/crystal.spv: gpu/crystal.comp
+	glslangValidator -V $< -o $@

@@ -1,0 +1,47 @@
+#version 450
+// One step of the crystal effect, mirroring Simulation::step() in
+// phenomena.hpp. The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    float du = 0;
+    int frozen = 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    for (int k = 0; k < 4; ++k) {
+        vec2 q = src.cells[n[k]];
+        du += q.x - c.x;
+        frozen += q.y >= 1.0 ? 1 : 0;
+    }
+    int side = (p.y % 2 == 1) ? r : l;
+    int hex[2] = int[2](side + up, side + down);
+    for (int k = 0; k < 2; ++k) {
+        vec2 q = src.cells[hex[k]];
+        du += .5 * (q.x - c.x);
+        frozen += q.y >= 1.0 ? 1 : 0;
+    }
+    if (c.y < 1.0) {
+        c.x += .18 * du;
+        if (frozen > 0) {
+            float deposit = c.x * (.42 + .22 * gr.grain[i]) / (frozen == 2 ? 4.0 : 1.0);
+            c.x -= deposit;
+            c.y = min(1.0, c.y + deposit);
+            if (c.y >= 1.0) c.x = 0;
+        }
+    }
+    dst.cells[i] = c;
+}
