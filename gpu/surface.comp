@@ -11,8 +11,9 @@
 // The CPU implementation stays the reference.
 layout(local_size_x=16, local_size_y=16) in;
 
-layout(std430, binding=0) readonly buffer MassIn { vec3 mass[]; } src;
-layout(std430, binding=1) writeonly buffer MassOut { vec3 mass[]; } dst;
+// vec4, not vec3: a std430 vec3 array is padded to a 16-byte stride.
+layout(std430, binding=0) readonly buffer MassIn { vec4 mass[]; } src;
+layout(std430, binding=1) writeonly buffer MassOut { vec4 mass[]; } dst;
 layout(std430, binding=2) buffer Velocity { vec2 face[]; } vel;
 layout(std430, binding=3) buffer Depth { float depth[]; } dep;
 layout(std430, binding=4) readonly buffer Pressure { float pressure[]; } prs;
@@ -40,8 +41,11 @@ void main() {
         if (p.y + 1 < h)
             f.y = clamp(.955 * f.y + params.strength * (s - src.mass[i + w].x), -.22, .22);
         vel.face[i] = f;
-        float d = (p.x + 1 < w ? f.x : 0.) - (p.x > 0 ? vel.face[i - 1].x : 0.)
-                + (p.y + 1 < h ? f.y : 0.) - (p.y > 0 ? vel.face[i - w].y : 0.);
+    } else if (params.stage == 4) {
+        // Separate dispatch so every face velocity is final before the
+        // divergence reads it.
+        float d = (p.x + 1 < w ? vel.face[i].x : 0.) - (p.x > 0 ? vel.face[i - 1].x : 0.)
+                + (p.y + 1 < h ? vel.face[i].y : 0.) - (p.y > 0 ? vel.face[i - w].y : 0.);
         div.divergence[i] = d;
         dep.depth[i] = max(0., dep.depth[i] - .5 * d);
     } else if (params.stage == 1) {
@@ -61,7 +65,7 @@ void main() {
                                  -.22, .22);
     } else {
         // Equal and opposite transfers on internal faces; no flow at walls.
-        vec3 m = src.mass[i];
+        vec3 m = src.mass[i].xyz;
         vec3 updated = m;
         int n[4] = int[4](i - (p.x > 0 ? 1 : 0), i + ((p.x + 1 < w) ? 1 : 0),
                          i + (p.y > 0 ? -w : 0), i + (p.y + 1 < h ? w : 0));
@@ -70,12 +74,12 @@ void main() {
                                 p.y > 0 ? vel.face[i - w].y : 0.,
                                 p.y + 1 < h ? vel.face[i].y : 0.);
         for (int k = 0; k < 4; ++k) {
-            vec3 q = src.mass[n[k]];
+            vec3 q = src.mass[n[k]].xyz;
             vec3 a = (k == 0 || k == 2) ? q : m;
             vec3 b = (k == 0 || k == 2) ? m : q;
             vec3 stream = (face[k] >= 0 ? a : b) * face[k] + (a - b) * .012;
             updated += (k == 0 || k == 2) ? stream : -stream;
         }
-        dst.mass[i] = updated;
+        dst.mass[i] = vec4(updated, 0.);
     }
 }
