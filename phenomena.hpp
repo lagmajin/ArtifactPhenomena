@@ -8,7 +8,7 @@
 
 namespace artifact {
 enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation,
-                    Leidenfrost, Sintering, Granular, Paper };
+                    Leidenfrost, Sintering, Granular, Paper, Electromigration };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -306,6 +306,39 @@ class Simulation {
                     p.v=vel;
                     break;
                 }
+                case Effect::Electromigration: {
+                    // u is the electric potential, v the material density.
+                    // The potential relaxes to Laplace's equation with the
+                    // wire ends fixed, so current concentrates where the
+                    // material is dense. The electron wind carries atoms
+                    // along the current: voids open where material leaves
+                    // and hillocks grow where it piles up.
+                    float phi=p.u, density=p.v;
+                    if(x==0) phi=1.f;
+                    else if(x+1==w) phi=0.f;
+                    else {
+                        int up=y ? -w : 0, down=y+1<h ? w : 0;
+                        float target=.25f*(state[i-1].u+state[i+1].u+
+                                            state[i+up].u+state[i+down].u);
+                        phi+=1.6f*(target-phi);
+                    }
+                    auto conducted=[&](int j){
+                        return .5f*(density+state[j].v)
+                              *(.6f+.8f*.5f*(grain[i]+grain[j]));
+                    };
+                    auto flux=[&](int j){
+                        float avg=.5f*(density+state[j].v);
+                        float current=-conducted(j)*(state[j].u-phi);
+                        return -2.f*current*avg; // electron wind
+                    };
+                    float fr=x+1<w ? flux(i+1) : 0.f;
+                    float fl=x>0 ? flux(i-1) : 0.f;
+                    float fd=y+1<h ? flux(i+w) : 0.f;
+                    float fu=y>0 ? flux(i-w) : 0.f;
+                    p.u=phi;
+                    p.v=std::clamp(density+fl-fr+fu-fd+.08f*dv,0.f,1.f);
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -379,6 +412,9 @@ public:
             } else if(c.effect==Effect::Leidenfrost){
                 // A droplet on a dry hot plate: the film builds from zero.
                 initial[i]={0,a};
+            } else if(c.effect==Effect::Electromigration){
+                // A metal pad under a field applied across the frame.
+                initial[i]={1.f-float(x)/float(std::max(1,c.width-1)),a};
             } else if(c.effect==Effect::Paper){
                 // A flat sheet patch with a little initial relief.
                 initial[i]={a,0};
@@ -431,6 +467,7 @@ public:
                 if(c.effect==Effect::Sintering) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Granular) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Paper) v=std::clamp(state[i].u,0.f,1.f);
+                if(c.effect==Effect::Electromigration) v=std::clamp(state[i].v,0.f,1.f);
                 if(c.effect==Effect::Leidenfrost)
                     v=std::clamp(v+.60f*state[i].u*(1.f-v),0.f,1.f);
                 float cold=0;
