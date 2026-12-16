@@ -139,8 +139,12 @@ class Simulation {
                     if(interface){
                         float aniso=solid ? 1+.35f*std::cos(6*std::atan2(ny,nx)) : 1.f;
                         float tip=std::clamp((3.f-solid)/3.f,-.7f,1.f);
-                        float eq=T<=Tm-half ? 0.f : T>=Tm+half ? 1.f :
-                                 (T-(Tm-half))/(2*half);
+                        // Gibbs-Thomson: a convex tip (few solid neighbours)
+                        // melts at a lower temperature and so grows faster.
+                        float gt=.06f*std::clamp((3.f-solid)/3.f,0.f,1.f);
+                        float local=Tm-gt;
+                        float eq=T<=local-half ? 0.f : T>=local+half ? 1.f :
+                                 (T-(local-half))/(2*half);
                         float rate=.05f*(.45f+.55f*aniso)*(.55f+.95f*tip)
                                    *(.6f+.8f*grain[i]);
                         float d=std::clamp(eq-phi,-rate,rate);
