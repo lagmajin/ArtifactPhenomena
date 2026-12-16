@@ -1,0 +1,37 @@
+#version 450
+// The coffee effect, mirroring Coffee::render() in coffee.hpp. The 160-bin
+// pigment profile is computed on the CPU (a short sequential integration) and
+// uploaded; every pixel then maps its radius into the profile.
+// The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer Profile { float pigment[]; } prof;
+layout(std430, binding=1) writeonly buffer Out { vec4 pixels[]; } outPixels;
+
+layout(push_constant) uniform Params {
+    ivec2 size;
+    float radius;
+    float dry;
+} params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    float u = (float(p.x) + .5 - float(w) * .5) / params.radius;
+    float v = (float(p.y) + .5 - float(h) * .5) / params.radius;
+    float theta = atan(v, u);
+    float r = sqrt(u * u + v * v)
+            / (1 + .024 * sin(5 * theta) + .009 * sin(13 * theta));
+    vec4 colour = vec4(0);
+    if (r < 1) {
+        float index = max(0., r * 160. - .5);
+        int i = int(index);
+        float density = prof.pigment[i]
+                      + (prof.pigment[min(i + 1, 159)] - prof.pigment[i]) * (index - float(i));
+        float a = (1 - exp(-.58 * density - .17 * (1 - params.dry)))
+                * min(1., (1 - r) * params.radius);
+        colour = vec4(.36 * a, .145 * a, .052 * a, a);
+    }
+    outPixels.pixels[p.y * w + p.x] = colour;
+}
