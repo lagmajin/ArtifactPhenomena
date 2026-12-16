@@ -120,6 +120,22 @@ int main(){
         animated+=std::abs(p.r-second[i].r)>.05f && std::abs(p.r-p.b)>.05f;
     }
     assert(animated>500);
+    Liesegang rings{320,180,42,30};
+    auto ringEarly=rings.render(0), ringGrown=rings.render(90), ringReplay=rings.render(90);
+    int litEarly=0, litGrown=0;
+    float reachEarly=0, reachGrown=0;
+    for(size_t i=0;i<ringEarly.size();++i){
+        auto p=ringEarly[i], q=ringGrown[i], r=ringReplay[i];
+        assert(p.a>=0 && p.a<=1 && p.r<=p.a && p.g<=p.a && p.b<=p.a);
+        assert(q.a==r.a && q.r==r.r && q.g==r.g && q.b==r.b);
+        float dx=float(int(i)%320)-160.f, dy=float(int(i)/320)-90.f;
+        float radius=std::sqrt(dx*dx+dy*dy);
+        if(p.a>.02f){ ++litEarly; reachEarly=std::max(reachEarly,radius); }
+        if(q.a>.02f){ ++litGrown; reachGrown=std::max(reachGrown,radius); }
+    }
+    assert(litGrown>litEarly);
+    assert(reachGrown>reachEarly+20);
+    std::cout<<"liesegang: "<<litGrown<<" lit, reach "<<reachGrown<<std::endl;
     for(auto effect:{Effect::Crystal,Effect::Reaction,Effect::Ink,Effect::Phase,
                      Effect::Mycelium,Effect::Peel,Effect::Magnet,
                      Effect::Cavitation,Effect::Leidenfrost,Effect::Sintering,
