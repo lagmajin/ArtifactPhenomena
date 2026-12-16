@@ -25,6 +25,7 @@
 |peel|曲げによる膜の剥離と広がり|塗膜剥離。密着度は乱数場で与え、応力の再計算はしない|
 |magnet|磁気圧と表面張力が競合する高さ場|磁性流体。スパイクは不安定性から自発的にできるが、磁場は解かない|
 |cavitation|定在音響場中の気泡半径の成長と崩壊|キャビテーション。レイリー・プレセット式を過減衰で近似し、液体の慣性は追わない|
+|leidenfrost|蒸気膜の圧力で浮く液滴|ライデンフロスト。上面視で膜と液滴の変形のみを扱い、浮力の3D計算はしない|
 
 ## 実行
 
@@ -51,7 +52,7 @@ std::vector<artifact::RGBA> host(2048 * 1080);
 layer.renderInto(12, host.data(), host.size(), 2048, artifact::Alpha::Straight);
 ```
 
-`artifact::effects` で15種類の識別名を列挙できます。設定は幅、高さ、fps、乱数シード、1フレームの計算回数です。シードと計算回数は対応するモデルだけが使います。FPS は秒数から計算する6種類に適用されます。格子モデルで再生速度を揃えるには fps を倍にする際に計算回数を半分にします。
+`artifact::effects` で16種類の識別名を列挙できます。設定は幅、高さ、fps、乱数シード、1フレームの計算回数です。シードと計算回数は対応するモデルだけが使います。FPS は秒数から計算する6種類に適用されます。格子モデルで再生速度を揃えるには fps を倍にする際に計算回数を半分にします。
 
 `renderInto` の容量と行幅の単位は RGBA 画素です。内部で1枚分の出力を確保してからコピーします。フレーム0から始まり、逆方向のシークでは格子計算をやり直します。並列に複数時刻を評価するときは時刻ごとに独立したインスタンスを用意します。個別のパラメーター調整には以下のモデル別 API が使えます。
 
@@ -73,7 +74,6 @@ auto rgba = frost.render(24);
 
 |現象|次元|候補手法|
 |---|---|---|
-|ライデンフロスト効果|3D|蒸気膜の浮力と液滴変形|
 |焼結|2D/3D|フェーズフィールド法|
 |粒状体偏析|2D/3D|離散要素法|
 |紙のしわ・圧縮|3D|三角形メッシュと曲げ拘束|
@@ -121,7 +121,7 @@ auto layer = bubble.render(48);
 
 ```bash
 make check
-make check-movies  # 15種類のMP4とMOV、9分割の一覧を一時生成して検証
+make check-movies  # 16種類のMP4とMOV、9分割の一覧を一時生成して検証
 bash movie.sh surface 1920 1080 300 60
 python3 check_alpha.py surface 1920 1080 300 60
 ```
@@ -129,7 +129,7 @@ python3 check_alpha.py surface 1920 1080 300 60
 - `build/movies/` に各 960×540、30 fps、150 フレームの MP4 と MOV ができます。overview.mp4 は 1920×1080 の一覧で、結晶とインクは中央を拡大します。
 - MP4 は背景色を合成した確認用です。MOV は QuickTime Animation のストレート RGBA8 です。ホストではアルファをストレートに指定してください。float 精度を保持する場合は C++ API を直接使います。
 - `bash movie.sh 種類 幅 高さ フレーム数 fps 開始フレーム [マスク]`。動画用には偶数の幅・高さを指定します。出力済みファイルは上書きしません。再実行時は既存の出力を別の場所に移してください。
-- `./build/render film 0 150 960 540 30` は標準出力に PAM を連続して書きます。単一フレームの形式も利用できます。前記の格子計算9種類（crystal、ink、reaction、surface、phase、mycelium、peel、magnet、cavitation）では1フレームにつき4ステップ進み、fps を上げると再生時の進行も速くなります。ほかの6種類はフレーム番号を fps で割った秒数で進みます。
+- `./build/render film 0 150 960 540 30` は標準出力に PAM を連続して書きます。単一フレームの形式も利用できます。前記の格子計算10種類（crystal、ink、reaction、surface、phase、mycelium、peel、magnet、cavitation、leidenfrost）では1フレームにつき4ステップ進み、fps を上げると再生時の進行も速くなります。ほかの6種類はフレーム番号を fps で割った秒数で進みます。
 - `bash master.sh crystal 1200 60` は 4K の背景付き MP4 を build/masters に出力します。reaction、film、surface にも対応します。格子計算は解像度に応じて画角が変わります。
 - 生成動画は Git 管理外です。verify_movies.py は既定の21本を全フレーム復号し、解像度・fps・枚数・縮小画像の変化を調べます。MOV ではアルファ平面を検査します。
 
@@ -138,8 +138,8 @@ python3 check_alpha.py surface 1920 1080 300 60
 `bash make_showcase.sh` はロゴと10種類を連結した 1920×1080、60 fps の動画を build/movies/showcase.mp4 に出力します。ImageMagick と DejaVu Sans の通常・太字フォントが必要です。出力先を変更する場合は第1引数に同じファイルシステム上の未使用の MP4 パスを指定します。フルHDの再レンダリングと検証には数分以上かかります。
 
 - `make check` は単体テストと CLI のマスク読込・連番・エラー処理を検証します。
-- `make stress` は15種類の各300フレームをフルHDで評価し、乗算済みRGBAの範囲とホストの行末を検証します。最終フレームは別のインスタンスで1スレッドの直接シークとも全画素を比較します。動画ファイルは作りません。
-- `make check-movies` は一時ディレクトリにだけ低解像度の動画を作ります。9分割一覧の対象は surface、phase、mycelium、peel、magnet、cavitation を除く9種類です。
+- `make stress` は16種類の各300フレームをフルHDで評価し、乗算済みRGBAの範囲とホストの行末を検証します。最終フレームは別のインスタンスで1スレッドの直接シークとも全画素を比較します。動画ファイルは作りません。
+- `make check-movies` は一時ディレクトリにだけ低解像度の動画を作ります。9分割一覧の対象は surface、phase、mycelium、peel、magnet、cavitation、leidenfrost を除く9種類です。
 - `check_alpha.py` は開始フレーム0の各MOVと同設定で映像を再計算し、両方をストレートRGBA8にそろえて全バイトの SHA-256 を比較します。
 
 生成物を整理するときは [AGENTS.md](AGENTS.md) を参照してください。テストと作品集の中間素材は専用ディレクトリに置き、終了時に自動削除します。個別の書き出しには必要な素材だけを指定してください。
@@ -155,7 +155,7 @@ convert -size 1920x1080 xc:black -font DejaVu-Sans-Bold -pointsize 230 \
 bash movie.sh crystal 1920 1080 180 60 0 build/title.pgm
 ```
 
-マスクはバイナリ PGM（P5、最大値 255、LF 改行）。crystal、ink、reaction、phase、mycelium、peel、magnet、cavitation に指定できます。phase では固体、mycelium では菌糸、peel では膜、magnet と cavitation では液面や気泡の初期分布になります。
+マスクはバイナリ PGM（P5、最大値 255、LF 改行）。crystal、ink、reaction、phase、mycelium、peel、magnet、cavitation、leidenfrost に指定できます。phase では固体、mycelium では菌糸、peel では膜、magnet と cavitation では液面や気泡、leidenfrost では液滴の初期分布になります。
 
 ### 時刻を直接指定するエフェクト
 

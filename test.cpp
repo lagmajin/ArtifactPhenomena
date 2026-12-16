@@ -122,7 +122,7 @@ int main(){
     assert(animated>500);
     for(auto effect:{Effect::Crystal,Effect::Reaction,Effect::Ink,Effect::Phase,
                      Effect::Mycelium,Effect::Peel,Effect::Magnet,
-                     Effect::Cavitation}){
+                     Effect::Cavitation,Effect::Leidenfrost}){
         Simulation sim({effect,96,64});
         auto zero=sim.render(0), later=sim.render(20);
         auto red=sim.shade({1,0,0,1});

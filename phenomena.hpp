@@ -7,7 +7,8 @@
 #include <vector>
 
 namespace artifact {
-enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation };
+enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation,
+                    Leidenfrost };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -232,6 +233,25 @@ class Simulation {
                     p.v=radius;
                     break;
                 }
+                case Effect::Leidenfrost: {
+                    // Top view. u is the vapour film, v the droplet. The hot
+                    // plate evaporates liquid under the droplet, the vapour
+                    // pressure levitates and deforms it, and escapes at the
+                    // rim, so the droplet wanders and oscillates instead of
+                    // settling.
+                    float film=p.u+.008f*p.v+.20f*du;
+                    film*=.996f;
+                    float net=0;
+                    auto push=[&](int j){
+                        float d=state[j].u-film;
+                        net+=d>0 ? .04f*d*state[j].v : .04f*d*p.v;
+                    };
+                    push(l); push(r); push(i+up); push(i+down);
+                    float drop=std::clamp(p.v+net+.01f*dv,0.f,1.f);
+                    p.u=std::clamp(film,0.f,1.f);
+                    p.v=drop;
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -265,6 +285,7 @@ public:
                        c.effect==Effect::Peel ? std::clamp(std::min(c.width,c.height)/24,3,64) :
                        c.effect==Effect::Magnet ? std::clamp(std::min(c.width,c.height)/16,4,128) :
                        c.effect==Effect::Cavitation ? std::clamp(std::min(c.width,c.height)/24,3,64) :
+                       c.effect==Effect::Leidenfrost ? std::clamp(std::min(c.width,c.height)/18,4,96) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
             if(c.effect==Effect::Phase){
@@ -299,6 +320,9 @@ public:
             } else if(c.effect==Effect::Cavitation){
                 // Standing acoustic pressure field with a vapour seed.
                 initial[i]={.5f+.38f*std::sin(x*.045f)*std::cos(y*.055f),a};
+            } else if(c.effect==Effect::Leidenfrost){
+                // A droplet on a dry hot plate: the film builds from zero.
+                initial[i]={0,a};
             } else initial[i]={1-a,a};
         }
         state=next=initial;
@@ -332,6 +356,8 @@ public:
                 if(c.effect==Effect::Mycelium) v=std::min(1.f,v*1.35f);
                 if(c.effect==Effect::Peel) v=std::clamp(v*(.82f+.18f*state[i].u),0.f,1.f);
                 if(c.effect==Effect::Magnet) v=std::clamp(state[i].u*1.4f,0.f,1.f);
+                if(c.effect==Effect::Leidenfrost)
+                    v=std::clamp(v+.60f*state[i].u*(1.f-v),0.f,1.f);
                 float cold=0;
                 if(c.effect==Effect::Phase){
                     // Solid fraction. Freshly frozen ice near Tm is translucent;
