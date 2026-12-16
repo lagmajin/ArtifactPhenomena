@@ -33,7 +33,7 @@ def verify(path, width, height, frames, fps):
 
 if __name__ == '__main__':
     root = Path(os.environ.get('MOVIE_DIR', Path(__file__).parent / 'build' / 'movies'))
-    for effect in 'crystal film arc cracks rust coffee reaction ink coil surface phase mycelium peel magnet cavitation leidenfrost sinter granular paper electromigration dendrite'.split():
+    for effect in 'crystal film arc cracks rust coffee reaction ink coil surface phase mycelium peel magnet cavitation leidenfrost sinter granular paper electromigration dendrite buckling'.split():
         for ext in ('mov', 'mp4'):
             verify(root / f'{effect}-960x540-0-150f-30fps.{ext}', 960, 540, 150, 30)
     verify(root / 'overview.mp4', 1920, 1080, 150, 30)

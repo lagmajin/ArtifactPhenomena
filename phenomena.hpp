@@ -9,7 +9,7 @@
 namespace artifact {
 enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation,
                     Leidenfrost, Sintering, Granular, Paper, Electromigration,
-                    Dendrite };
+                    Dendrite, Buckling };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -285,11 +285,16 @@ class Simulation {
                     p.v=std::clamp(p.v-fineDown+fineIn+.04f*dv,0.f,1.f);
                     break;
                 }
-                case Effect::Paper: {
+                case Effect::Paper:
+                case Effect::Buckling: {
                     // u is the sheet height, v its velocity. Bending resists
                     // short waves, in-plane compression destabilises long ones,
                     // so an intermediate wavelength becomes the wrinkle
-                    // spacing. The biharmonic is the 13-point stencil.
+                    // spacing. The biharmonic is the 13-point stencil. A thin
+                    // film on a substrate uses stronger compression and an
+                    // adhesion restoring force, which fragments the pattern
+                    // into blisters instead of continuous wrinkles.
+                    bool buckling=c.effect == Effect::Buckling;
                     float height=p.u, vel=p.v;
                     auto H=[&](int xx,int yy){
                         return state[std::clamp(yy,0,h-1)*w+
@@ -299,8 +304,10 @@ class Simulation {
                         -8.f*(H(x-1,y)+H(x+1,y)+H(x,y-1)+H(x,y+1))
                         +2.f*(H(x-1,y-1)+H(x+1,y-1)+H(x-1,y+1)+H(x+1,y+1))
                         +(H(x-2,y)+H(x+2,y)+H(x,y-2)+H(x,y+2));
-                    float accel=-.16f*bi+.55f*du-.10f*vel
-                               +.03f*(grain[i]-.5f);
+                    float accel=buckling
+                        ? -.20f*bi+.80f*du-.14f*vel-.10f*height*grain[i]
+                           +.04f*(grain[i]-.5f)
+                        : -.16f*bi+.55f*du-.10f*vel+.03f*(grain[i]-.5f);
                     vel+=accel*.5f;
                     height=std::clamp(height+vel*.5f,0.f,1.f);
                     p.u=height;
@@ -408,6 +415,7 @@ public:
                        c.effect==Effect::Sintering ? std::clamp(std::min(c.width,c.height)/24,3,64) :
                        c.effect==Effect::Dendrite ? 2 :
                        c.effect==Effect::Paper ? std::clamp(std::min(c.width,c.height)/6,6,160) :
+                       c.effect==Effect::Buckling ? std::clamp(std::min(c.width,c.height)/5,6,180) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
             if(c.effect==Effect::Phase){
@@ -449,7 +457,7 @@ public:
             } else if(c.effect==Effect::Electromigration){
                 // A metal pad under a field applied across the frame.
                 initial[i]={1.f-float(x)/float(std::max(1,c.width-1)),a};
-            } else if(c.effect==Effect::Paper){
+            } else if(c.effect==Effect::Paper || c.effect==Effect::Buckling){
                 // A flat sheet patch with a little initial relief.
                 initial[i]={a,0};
             } else if(c.effect==Effect::Granular){
@@ -500,7 +508,8 @@ public:
                 if(c.effect==Effect::Magnet) v=std::clamp(state[i].u*1.4f,0.f,1.f);
                 if(c.effect==Effect::Sintering) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Granular) v=std::clamp(state[i].u,0.f,1.f);
-                if(c.effect==Effect::Paper) v=std::clamp(state[i].u,0.f,1.f);
+                if(c.effect==Effect::Paper || c.effect==Effect::Buckling)
+                    v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Electromigration) v=std::clamp(state[i].v,0.f,1.f);
                 if(c.effect==Effect::Leidenfrost)
                     v=std::clamp(v+.60f*state[i].u*(1.f-v),0.f,1.f);
