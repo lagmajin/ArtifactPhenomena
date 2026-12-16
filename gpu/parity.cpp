@@ -16,7 +16,8 @@ using namespace artifact;
 struct Cell { float u,v; };
 
 int main(int argc,char** argv){
-    const char* spirvPath=argc>1 ? argv[1] : "gpu/crystal.spv";
+    bool ink=argc>1 && std::strcmp(argv[1],"ink")==0;
+    const char* spirvPath=argc>2 ? argv[2] : (ink ? "gpu/ink.spv" : "gpu/crystal.spv");
     constexpr int w=128,h=96,seed=42,steps=12;
     // Mirror the CPU initial state and grain (crystal seed is one pixel).
     auto noise=[](uint32_t x){
@@ -25,15 +26,16 @@ int main(int argc,char** argv){
     };
     std::vector<float> grain(size_t(w)*h);
     std::vector<Cell> init(size_t(w)*h);
+    const int radius=ink ? std::clamp(std::min(w,h)/20,4,96) : 0;
     for(int i=0;i<w*h;++i){
         int x=i%w,y=i/w;
         grain[i]=noise(i+seed);
         int dx=x-w/2,dy=y-h/2;
-        float a=(dx*dx+dy*dy<=0) ? 1.f : 0.f;
-        init[i]={1-a,a};
+        float a=(dx*dx+dy*dy<=radius*radius) ? 1.f : 0.f;
+        init[i]=ink ? Cell{0,a} : Cell{1-a,a};
     }
     // CPU reference: 12 steps is 3 frames at the default 4 steps per frame.
-    Simulation cpu({Effect::Crystal,w,h,seed,4});
+    Simulation cpu({ink ? Effect::Ink : Effect::Crystal,w,h,seed,4});
     auto ref=cpu.render(steps/4);
 
     std::ifstream spirvFile(spirvPath,std::ios::binary);
@@ -221,12 +223,16 @@ int main(int argc,char** argv){
     double worst=0;
     int mismatched=0;
     for(int i=0;i<w*h;++i){
-        double diff=std::abs(gpu[i].v-ref[i].a);
+        // The CPU reference is the shaded alpha: for ink it mixes both fields.
+        double shaded=ink
+            ? std::clamp(1.f-std::exp(-6*(gpu[i].v+1.1f*gpu[i].u)),0.f,1.f)
+            : gpu[i].v;
+        double diff=std::abs(shaded-ref[i].a);
         worst=std::max(worst,diff);
         if(diff>1e-5) ++mismatched;
     }
-    std::printf("grid %dx%d, %d steps: max |gpu-cpu| = %.9g, cells over 1e-5: %d\n",
-                w,h,steps,worst,mismatched);
+    std::printf("%s: grid %dx%d, %d steps: max |gpu-cpu| = %.9g, cells over 1e-5: %d\n",
+                ink ? "ink" : "crystal",w,h,steps,worst,mismatched);
     vkUnmapMemory(device,stateMem);
     vkDestroyFence(device,fence,nullptr);
     vkDestroyCommandPool(device,commandPool,nullptr);

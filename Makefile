@@ -24,10 +24,11 @@ check-movies: all
 	bash test_movies.sh
 
 # Needs a Vulkan compute device and glslangValidator; not part of check.
-gpu-parity: build/gpu_parity gpu/crystal.spv
-	./build/gpu_parity gpu/crystal.spv
-build/gpu_parity: gpu/parity.cpp gpu/crystal.comp phenomena.hpp
+gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv
+	./build/gpu_parity crystal gpu/crystal.spv
+	./build/gpu_parity ink gpu/ink.spv
+build/gpu_parity: gpu/parity.cpp gpu/crystal.comp gpu/ink.comp phenomena.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
-gpu/crystal.spv: gpu/crystal.comp
+gpu/%.spv: gpu/%.comp
 	glslangValidator -V $< -o $@
