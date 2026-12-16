@@ -22,10 +22,12 @@ int main(int argc,char** argv){
     bool mycelium=argc>1 && std::strcmp(argv[1],"mycelium")==0;
     bool peel=argc>1 && std::strcmp(argv[1],"peel")==0;
     bool magnet=argc>1 && std::strcmp(argv[1],"magnet")==0;
+    bool cavitation=argc>1 && std::strcmp(argv[1],"cavitation")==0;
     const char* spirvPath=argc>2 ? argv[2] :
         (ink ? "gpu/ink.spv" : phase ? "gpu/phase.spv" :
          mycelium ? "gpu/mycelium.spv" : peel ? "gpu/peel.spv" :
-         magnet ? "gpu/magnet.spv" : "gpu/crystal.spv");
+         magnet ? "gpu/magnet.spv" : cavitation ? "gpu/cavitation.spv" :
+         "gpu/crystal.spv");
     constexpr int w=128,h=96,seed=42;
     const int steps=argc>3 ? std::atoi(argv[3]) : 12;
     // Mirror the CPU initial state and grain (crystal seed is one pixel).
@@ -39,7 +41,8 @@ int main(int argc,char** argv){
                          phase ? std::clamp(std::min(w,h)/24,3,48) :
                          mycelium ? std::clamp(std::min(w,h)/30,3,64) :
                          peel ? std::clamp(std::min(w,h)/24,3,64) :
-                         magnet ? std::clamp(std::min(w,h)/16,4,128) : 0;
+                         magnet ? std::clamp(std::min(w,h)/16,4,128) :
+                         cavitation ? std::clamp(std::min(w,h)/24,3,64) : 0;
     for(int i=0;i<w*h;++i){
         int x=i%w,y=i/w;
         if(phase){
@@ -61,13 +64,16 @@ int main(int argc,char** argv){
         }
         if(phase)
             init[i]={std::clamp(.36f-.09f*a+(grain[i]-.5f)*.05f,0.f,1.f),1-a};
+        else if(cavitation)
+            init[i]={.5f+.38f*std::sin(x*.045f)*std::cos(y*.055f),a};
         else init[i]=ink ? Cell{0,a} : mycelium ? Cell{1,a} :
                         peel ? Cell{0,a} : magnet ? Cell{a,0} : Cell{1-a,a};
     }
     // CPU reference: one step per frame so any step count can be compared.
     Simulation cpu({ink ? Effect::Ink : phase ? Effect::Phase :
                     mycelium ? Effect::Mycelium :
-                    peel ? Effect::Peel : magnet ? Effect::Magnet : Effect::Crystal,
+                    peel ? Effect::Peel : magnet ? Effect::Magnet :
+                    cavitation ? Effect::Cavitation : Effect::Crystal,
                     w,h,seed,1});
     auto ref=cpu.render(steps);
 
@@ -283,7 +289,8 @@ int main(int argc,char** argv){
     }
     std::printf("%s: grid %dx%d, %d steps: max |gpu-cpu| = %.9g, cells over %g: %d\n",
                 ink ? "ink" : phase ? "phase" : mycelium ? "mycelium" :
-                peel ? "peel" : magnet ? "magnet" : "crystal",
+                peel ? "peel" : magnet ? "magnet" :
+                cavitation ? "cavitation" : "crystal",
                 w,h,steps,worst,tolerance,mismatched);
     vkUnmapMemory(device,resultMem);
     vkDestroyFence(device,fence,nullptr);

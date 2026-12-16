@@ -1,0 +1,39 @@
+#version 450
+// One step of the cavitation effect, mirroring Simulation::step() in
+// phenomena.hpp. The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    float du = 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    for (int k = 0; k < 4; ++k) du += src.cells[n[k]].x - c.x;
+
+    float fx = float(p.x), fy = float(p.y);
+    float target = .5 + .38 * sin(fx * .045) * cos(fy * .055);
+    float pressure = clamp(c.x + du * .05 + .05 * (target - c.x), 0., 1.);
+    float radius = c.y;
+    if (radius > 0.) {
+        float surface = .018 / max(radius, .06);
+        float drive = (.58 - pressure) - surface;
+        radius = clamp(radius + .03 * drive, 0., 1.);
+        if (radius >= 1.) radius = 0.;
+    } else if (pressure < .25 && gr.grain[i] > .45) {
+        radius = .12;
+    }
+    dst.cells[i] = vec2(pressure, radius);
+}

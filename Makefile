@@ -24,14 +24,15 @@ check-movies: all
 	bash test_movies.sh
 
 # Needs a Vulkan compute device and glslangValidator; not part of check.
-gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv
+gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv gpu/cavitation.spv
 	./build/gpu_parity crystal gpu/crystal.spv
 	./build/gpu_parity ink gpu/ink.spv
 	./build/gpu_parity phase gpu/phase.spv
 	./build/gpu_parity mycelium gpu/mycelium.spv
 	./build/gpu_parity peel gpu/peel.spv
 	./build/gpu_parity magnet gpu/magnet.spv
-build/gpu_parity: gpu/parity.cpp gpu/crystal.comp gpu/ink.comp gpu/phase.comp gpu/mycelium.comp gpu/peel.comp gpu/magnet.comp phenomena.hpp
+	./build/gpu_parity cavitation gpu/cavitation.spv
+build/gpu_parity: gpu/parity.cpp gpu/crystal.comp gpu/ink.comp gpu/phase.comp gpu/mycelium.comp gpu/peel.comp gpu/magnet.comp gpu/cavitation.comp phenomena.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
 gpu/%.spv: gpu/%.comp
