@@ -1,0 +1,81 @@
+#version 450
+// The surface effect, mirroring Surface::step() in surface.hpp. One dispatch
+// performs one stage because the Jacobi projection needs a barrier between
+// iterations:
+//   stage 0: face velocities from the surface-tension gradient, divergence
+//            and depth update
+//   stage 1: one Jacobi iteration of the pressure Poisson solve
+//            (the host swaps the pressure buffers between dispatches)
+//   stage 2: subtract the pressure gradient from the face velocities
+//   stage 3: advect the masses with the projected velocities
+// The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer MassIn { vec3 mass[]; } src;
+layout(std430, binding=1) writeonly buffer MassOut { vec3 mass[]; } dst;
+layout(std430, binding=2) buffer Velocity { vec2 face[]; } vel;
+layout(std430, binding=3) buffer Depth { float depth[]; } dep;
+layout(std430, binding=4) readonly buffer Pressure { float pressure[]; } prs;
+layout(std430, binding=5) writeonly buffer PressureNext { float pressureNext[]; } pnx;
+layout(std430, binding=6) buffer Divergence { float divergence[]; } div;
+
+layout(push_constant) uniform Params {
+    ivec2 size;
+    float strength;
+    int stage;
+} params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+
+    if (params.stage == 0) {
+        // Clamp the face Courant number to 0.22.
+        vec2 f = vel.face[i];
+        float s = src.mass[i].x;
+        if (p.x + 1 < w)
+            f.x = clamp(.955 * f.x + params.strength * (s - src.mass[i + 1].x), -.22, .22);
+        if (p.y + 1 < h)
+            f.y = clamp(.955 * f.y + params.strength * (s - src.mass[i + w].x), -.22, .22);
+        vel.face[i] = f;
+        float d = (p.x + 1 < w ? f.x : 0.) - (p.x > 0 ? vel.face[i - 1].x : 0.)
+                + (p.y + 1 < h ? f.y : 0.) - (p.y > 0 ? vel.face[i - w].y : 0.);
+        div.divergence[i] = d;
+        dep.depth[i] = max(0., dep.depth[i] - .5 * d);
+    } else if (params.stage == 1) {
+        float sum = 0;
+        int n = 0;
+        if (p.x > 0) { sum += prs.pressure[i - 1]; ++n; }
+        if (p.x + 1 < w) { sum += prs.pressure[i + 1]; ++n; }
+        if (p.y > 0) { sum += prs.pressure[i - w]; ++n; }
+        if (p.y + 1 < h) { sum += prs.pressure[i + w]; ++n; }
+        pnx.pressureNext[i] = n > 0 ? (sum - div.divergence[i]) / float(n) : 0.;
+    } else if (params.stage == 2) {
+        if (p.x + 1 < w)
+            vel.face[i].x = clamp(vel.face[i].x - (prs.pressure[i + 1] - prs.pressure[i]),
+                                 -.22, .22);
+        if (p.y + 1 < h)
+            vel.face[i].y = clamp(vel.face[i].y - (prs.pressure[i + w] - prs.pressure[i]),
+                                 -.22, .22);
+    } else {
+        // Equal and opposite transfers on internal faces; no flow at walls.
+        vec3 m = src.mass[i];
+        vec3 updated = m;
+        int n[4] = int[4](i - (p.x > 0 ? 1 : 0), i + ((p.x + 1 < w) ? 1 : 0),
+                         i + (p.y > 0 ? -w : 0), i + (p.y + 1 < h ? w : 0));
+        float face[4] = float[4](p.x > 0 ? vel.face[i - 1].x : 0.,
+                                p.x + 1 < w ? vel.face[i].x : 0.,
+                                p.y > 0 ? vel.face[i - w].y : 0.,
+                                p.y + 1 < h ? vel.face[i].y : 0.);
+        for (int k = 0; k < 4; ++k) {
+            vec3 q = src.mass[n[k]];
+            vec3 a = (k == 0 || k == 2) ? q : m;
+            vec3 b = (k == 0 || k == 2) ? m : q;
+            vec3 stream = (face[k] >= 0 ? a : b) * face[k] + (a - b) * .012;
+            updated += (k == 0 || k == 2) ? stream : -stream;
+        }
+        dst.mass[i] = updated;
+    }
+}
