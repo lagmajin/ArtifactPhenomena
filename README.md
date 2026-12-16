@@ -1,0 +1,182 @@
+# ArtifactPhenomena
+
+映像合成向けの現象シミュレーション集。C++17 / oneTBB。現在は CPU 上の 2D 試作で、単位は画素と計算ステップ。実測値の予測には使えません。
+
+## 実装済み
+
+上から結晶成長（32 フレーム）、インク浸透（100）、反応拡散（250）。暗い背景は見本用です。
+
+![出力例](examples.png)
+
+|CLI 名|モデル|用途・制約|
+|---|---|---|
+|crystal|六近傍の蒸気拡散と凝固|霜の枝。マスクを 0.5 で二値化。格子は縦横比を補正していません|
+|ink|紙の透過率を乱数で変えた濃度拡散|にじみ。毛細管圧、乾燥、顔料沈着は未実装|
+|reaction|Gray–Scott 反応拡散|斑点と迷路状の模様|
+|film|球面の薄膜干渉|シャボン玉の虹色反射。下記参照|
+|arc|確率的な枝分かれ|放電。電場の計算は省略|
+|cracks|不均一な媒質中で衝突する成長前線|乾燥ひび割れ。応力は未計算|
+|rust|抵抗に応じた最短到達時間|腐食。進行後に暗く変色|
+|coffee|環状セル間の顔料輸送と沈着|コーヒーリング。輪郭を固定した近似|
+|coil|自由落下と回転する着地点|粘性流体の巻き付き。回転数を指定|
+|surface|表面張力差による移流・拡散|マランゴニ流。水面高さの変化は未計算|
+
+## 実行
+
+このクラウドでは初回に `sh setup.sh` を実行します。Debian 13 amd64 の既存 libtbb.so.12 に合わせたヘッダーを取得し、検証して展開します。一般の Linux では g++、make、Python 3、libtbb-dev を用意して以下を実行します。
+
+```sh
+make check
+./build/render crystal 100 > build/frost.pam
+convert build/frost.pam build/frost.png
+```
+
+最後の PNG 変換には ImageMagick が必要です。CLI は 480×270 のストレート RGBA8 を出力します。連番には同じ Simulation を再利用してください。
+
+## 共通のレイヤー API
+
+```cpp
+#include "layer.hpp"
+
+artifact::Layer layer("surface", {1920, 1080, 30000.0/1001, 42, 4});
+auto pixels = layer.render(12);  // premultiplied RGBA float
+
+// ホストの行パディングを保持する例
+std::vector<artifact::RGBA> host(2048 * 1080);
+layer.renderInto(12, host.data(), host.size(), 2048, artifact::Alpha::Straight);
+```
+
+`artifact::effects` で10種類の識別名を列挙できます。設定は幅、高さ、fps、乱数シード、1フレームの計算回数です。シードと計算回数は対応するモデルだけが使います。FPS は秒数から計算する6種類に適用されます。格子モデルで再生速度を揃えるには fps を倍にする際に計算回数を半分にします。
+
+`renderInto` の容量と行幅の単位は RGBA 画素です。内部で1枚分の出力を確保してからコピーします。フレーム0から始まり、逆方向のシークでは格子計算をやり直します。並列に複数時刻を評価するときは時刻ごとに独立したインスタンスを用意します。個別のパラメーター調整には以下のモデル別 API が使えます。
+
+## ホストへの組み込み（crystal / reaction / ink）
+
+```cpp
+#include "phenomena.hpp"
+using namespace artifact;
+Simulation frost({Effect::Crystal, 1920, 1080, 42, 4, {0.6f,0.9f,1,1}});
+auto rgba = frost.render(24);
+```
+
+- 引数は種類、幅、高さ、シード、1 フレームの計算回数、色。フレーム 0 が初期状態です。ホスト側で時間をフレーム番号に変換します。
+- コンストラクタの第2引数に幅×高さの float 配列（0〜1）を渡すと、文字や図形のアルファを初期分布にできます。成長領域の制限には出力にマスクを掛けます。
+- 出力は左上起点、行優先、乗算済み RGBA float。色空間変換はホスト側で行います。
+- レイヤーごとにインスタンスを保持し、設定変更時に作り直します。逆方向のシークは初期状態から再計算します。同一インスタンスへの同時呼び出しは不可。4K では配列と戻り値で約 348 MiB を使用します。
+
+## 未実装の候補
+
+|現象|次元|候補手法|
+|---|---|---|
+|塗膜剥離|2D/3D|密着度マップと薄板の曲げ|
+|相転移|2D/3D|潜熱を含む熱拡散|
+|菌糸成長|2D|先端の分岐と栄養場|
+|磁性流体|3D|磁場による液面変位|
+|キャビテーション|3D|圧力に応じた気泡半径の更新|
+|ライデンフロスト効果|3D|蒸気膜の浮力と液滴変形|
+|焼結|2D/3D|フェーズフィールド法|
+|粒状体偏析|2D/3D|離散要素法|
+|紙のしわ・圧縮|3D|三角形メッシュと曲げ拘束|
+|エレクトロマイグレーション|2D|電流密度に応じた物質輸送|
+|樹枝状成長|2D/3D|異方性フェーズフィールド法|
+|薄膜の座屈|2D/3D|圧縮応力による高さ場の変形|
+
+GPU 化の候補は Vulkan Compute / GLSL または DX12 / HLSL。各ステップで読み書きのバッファを交換し、CPU 版を比較基準にします。
+
+## 同一フレームから複数の素材を作る
+
+[lagmajin の計算と観測の分離](https://github.com/lagmajin/rendering-notes/blob/0fbf2ff69ae2ee19a2589f4ea2b546c0de80bd11/physics/shared-field.md)を応用し、状態を進める処理と色を付ける処理を分けています。
+
+```cpp
+frost.seek(48);
+auto ice = frost.shade({0.4f, 0.8f, 1, 1});
+auto matte = frost.shade({1, 1, 1, 1});
+```
+
+白マットの各チャンネルは氷のアルファと一致します。shade は呼ぶたびに出力配列を作ります。[再利用コストのノート](https://github.com/lagmajin/rendering-notes/blob/0fbf2ff69ae2ee19a2589f4ea2b546c0de80bd11/image-processing/reuse-cost.md)を踏まえ、色まで同じ素材を複数のレイヤーで使う場合は返り値を共有できます。4K の RGBA float 配列は 1 枚あたり約 127 MiB です。
+
+## シャボン玉の薄膜干渉
+
+![15 フレームの合成例](film.png)
+
+`./build/render film 15 > build/film.pam` で透過素材を出力します。
+
+```cpp
+#include "film.hpp"
+artifact::Film bubble{1920, 1080};
+bubble.fps = 24;
+bubble.thicknessNm = 620;
+bubble.drainage = 0.12f;
+bubble.exposure = 6;
+auto layer = bubble.render(48);
+```
+
+[フレネル反射のノート](https://github.com/lagmajin/rendering-notes/blob/0fbf2ff69ae2ee19a2589f4ea2b546c0de80bd11/optics/fresnel.md)を参考に、球の手前側の水膜で表裏の反射を干渉させ、偏光2成分の反射率を平均します。RGB は 650、530、460 nm の代表波長で近似。露出補正後の最大チャンネルを合成用アルファとし、乗算済み RGBA で返します。
+
+膜厚は初期値に exp(−drainage × 秒数) を掛け、下向きに移動する縞を加えます。時間から直接求めるため、前フレームの計算は不要です。単一の球形を想定し、流体の運動方程式、泡の合体・破裂、背景の屈折は扱いません。
+
+## 動画とアルファ素材
+
+リポジトリ直下で実行します。動画には Bash、FFmpeg（libx264、qtrle、PAM デコーダー）、ffprobe が必要です。一覧には drawtext、xstack と DejaVu Sans を使います。
+
+```bash
+make check
+make check-movies  # 10種類のMP4とMOV、9分割の一覧を一時生成して検証
+bash movie.sh surface 1920 1080 300 60
+python3 check_alpha.py surface 1920 1080 300 60
+```
+
+- `build/movies/` に各 960×540、30 fps、150 フレームの MP4 と MOV ができます。overview.mp4 は 1920×1080 の一覧で、結晶とインクは中央を拡大します。
+- MP4 は背景色を合成した確認用です。MOV は QuickTime Animation のストレート RGBA8 です。ホストではアルファをストレートに指定してください。float 精度を保持する場合は C++ API を直接使います。
+- `bash movie.sh 種類 幅 高さ フレーム数 fps 開始フレーム [マスク]`。動画用には偶数の幅・高さを指定します。出力済みファイルは上書きしません。再実行時は既存の出力を別の場所に移してください。
+- `./build/render film 0 150 960 540 30` は標準出力に PAM を連続して書きます。単一フレームの形式も利用できます。前記の格子計算4種類（crystal、ink、reaction、surface）では1フレームにつき4ステップ進み、fps を上げると再生時の進行も速くなります。ほかの6種類はフレーム番号を fps で割った秒数で進みます。
+- `bash master.sh crystal 1200 60` は 4K の背景付き MP4 を build/masters に出力します。reaction、film、surface にも対応します。格子計算は解像度に応じて画角が変わります。
+- 生成動画は Git 管理外です。verify_movies.py は既定の21本を全フレーム復号し、解像度・fps・枚数・縮小画像の変化を調べます。MOV ではアルファ平面を検査します。
+
+### 53秒の作品集を再生成
+
+`bash make_showcase.sh` はロゴと10種類を連結した 1920×1080、60 fps の動画を build/movies/showcase.mp4 に出力します。ImageMagick と DejaVu Sans の通常・太字フォントが必要です。出力先を変更する場合は第1引数に同じファイルシステム上の未使用の MP4 パスを指定します。フルHDの再レンダリングと検証には数分以上かかります。
+
+- `make check` は単体テストと CLI のマスク読込・連番・エラー処理を検証します。
+- `make stress` は10種類の各300フレームをフルHDで評価し、乗算済みRGBAの範囲とホストの行末を検証します。最終フレームは別のインスタンスで1スレッドの直接シークとも全画素を比較します。動画ファイルは作りません。
+- `make check-movies` は一時ディレクトリにだけ低解像度の動画を作ります。9分割一覧の対象は surface を除く9種類です。
+- `check_alpha.py` は開始フレーム0の各MOVと同設定で映像を再計算し、両方をストレートRGBA8にそろえて全バイトの SHA-256 を比較します。
+
+生成物を整理するときは [AGENTS.md](AGENTS.md) を参照してください。テストと作品集の中間素材は専用ディレクトリに置き、終了時に自動削除します。個別の書き出しには必要な素材だけを指定してください。
+
+### ロゴ・文字の凍結
+
+ImageMagick で白い輪郭を作る例です。PNG のアルファを使う場合は `convert logo.png -alpha extract -depth 8 build/title.pgm` で置き換えます。マスクの解像度は出力と合わせます。
+
+```bash
+convert -size 1920x1080 xc:black -font DejaVu-Sans-Bold -pointsize 230 \
+  -gravity center -fill none -stroke white -strokewidth 2 \
+  -annotate +0+0 'F R O S T' -depth 8 build/title.pgm
+bash movie.sh crystal 1920 1080 180 60 0 build/title.pgm
+```
+
+マスクはバイナリ PGM（P5、最大値 255、LF 改行）。ink と reaction にも指定できます。
+
+### 時刻を直接指定するエフェクト
+
+```cpp
+#include "growth.hpp"
+#include "coffee.hpp"
+#include "coil.hpp"
+artifact::Growth rust(artifact::Growth::Kind::Rust, 42);
+auto oxide = rust.render(1920, 1080, 2.5f);
+auto stain = artifact::Coffee{}.render(1920, 1080, 4.f);
+auto honey = artifact::Coil{}.render(1920, 1080, 3.f);
+```
+
+Growth は初期化時に 960×540 の到達時刻を計算し、描画時に補間します。Kind は Arc、Rust、Cracks の3種類。縦横比 16:9 を想定しています。
+
+Coffee は160個の環状セルの間で色素の質量を移動させます。drySeconds で乾燥時間を指定します。移動率は演出用です。
+
+Coil は [流量と断面積のノート](https://github.com/lagmajin/rendering-notes/blob/0fbf2ff69ae2ee19a2589f4ea2b546c0de80bd11/physics/jet-area.md) に沿い、落下速度から断面半径を計算します。flow は流量、speed は初速、gravity は重力加速度、turnsPerSecond は回転数、belt は下地の移動速度です。長さの単位は画像の高さです。直近10秒分を投影し、粘性による座屈や流体同士の衝突は計算しません。
+
+### マランゴニ流
+
+`artifact::Surface surface(w,h,seed,substeps,response)` は界面活性剤と2色の色素を別々に運びます。界面活性剤の濃い側で表面張力が下がるとし、隣接セル間の濃度差から表面速度を計算します。response は濃度差への応答（0〜2、既定0.46）です。0 なら拡散だけが働きます。
+
+[積分順序のノート](https://github.com/lagmajin/rendering-notes/blob/0fbf2ff69ae2ee19a2589f4ea2b546c0de80bd11/physics/integration.md)を参考に速度を先に更新し、その速度で保存量を運びます。1ステップで1辺を通る移流係数を0.22以下に制限し、拡散係数0.012と合わせても4辺への流出係数の合計は0.928以下です。外壁での流出はありません。`totals()` は界面活性剤、シアン、金色の順に総量を返します。格子単位の映像用モデルで、深さ方向の還流は解きません。

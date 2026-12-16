@@ -1,0 +1,89 @@
+#pragma once
+#include "surface.hpp"
+#include "coffee.hpp"
+#include "coil.hpp"
+#include "film.hpp"
+#include "growth.hpp"
+#include <optional>
+#include <string_view>
+
+namespace artifact {
+// One instance per layer. Call render sequentially. Frame numbers begin at 0.
+struct LayerSettings {
+    int width,height;
+    double fps=30;
+    unsigned seed=42;
+    int stepsPerFrame=4;
+};
+inline constexpr std::string_view effects[]={
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface"
+};
+enum class Alpha { Premultiplied, Straight };
+
+class Layer {
+    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee };
+    Model model;
+    const LayerSettings c;
+    std::optional<Simulation> grid;
+    std::optional<Surface> surface;
+    std::optional<Growth> growth;
+public:
+    Layer(std::string_view name,LayerSettings settings,const std::vector<float>& mask={}):c(settings){
+        if(c.width<1 || c.width>16384 || c.height<1 || c.height>16384 ||
+           !(c.fps>0 && c.fps<=10000) || c.stepsPerFrame<1)
+            throw std::invalid_argument("invalid layer settings");
+        if(name=="crystal" || name=="ink" || name=="reaction"){
+            model=Model::Grid;
+            auto effect=name=="crystal" ? Effect::Crystal :
+                        name=="ink" ? Effect::Ink : Effect::Reaction;
+            grid.emplace(Config{effect,c.width,c.height,c.seed,c.stepsPerFrame},mask);
+            return;
+        }
+        if(!mask.empty()) throw std::invalid_argument("mask requires crystal, ink or reaction");
+        if(name=="arc" || name=="rust" || name=="cracks"){
+            model=Model::Growth;
+            auto kind=name=="arc" ? Growth::Kind::Arc :
+                      name=="rust" ? Growth::Kind::Rust : Growth::Kind::Cracks;
+            growth.emplace(kind,c.seed);
+        } else if(name=="surface"){
+            model=Model::Surface;
+            surface.emplace(c.width,c.height,c.seed,c.stepsPerFrame);
+        } else if(name=="film") model=Model::Film;
+        else if(name=="coil") model=Model::Coil;
+        else if(name=="coffee") model=Model::Coffee;
+        else throw std::invalid_argument("unknown effect");
+    }
+
+    std::vector<RGBA> render(int frame){
+        if(frame<0) throw std::invalid_argument("negative frame");
+        float seconds=float(frame)/float(c.fps);
+        switch(model){
+        case Model::Grid: return grid->render(frame);
+        case Model::Surface: return surface->render(frame);
+        case Model::Growth: return growth->render(c.width,c.height,seconds);
+        case Model::Film: return Film{c.width,c.height,float(c.fps)}.render(frame);
+        case Model::Coil: return Coil{}.render(c.width,c.height,seconds);
+        case Model::Coffee: return Coffee{}.render(c.width,c.height,seconds);
+        }
+        throw std::logic_error("invalid layer model");
+    }
+
+    // Destination size and stride are measured in RGBA pixels, not bytes.
+    void renderInto(int frame,RGBA* dst,size_t capacity,size_t stride,
+                    Alpha mode=Alpha::Premultiplied){
+        size_t w=c.width,h=c.height;
+        if(!dst || stride<w || capacity<w || (capacity-w)/stride<h-1)
+            throw std::invalid_argument("invalid output buffer");
+        auto pixels=render(frame);
+        for(size_t y=0;y<h;y++){
+            auto src=pixels.data()+y*w;
+            auto row=dst+y*stride;
+            if(mode==Alpha::Premultiplied) std::copy_n(src,w,row);
+            else for(size_t x=0;x<w;x++){
+                auto p=src[x];
+                row[x]=p.a>0 ? RGBA{p.r/p.a,p.g/p.a,p.b/p.a,p.a} : RGBA{};
+            }
+        }
+    }
+};
+}
