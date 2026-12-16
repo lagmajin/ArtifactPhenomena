@@ -45,7 +45,7 @@ class Simulation {
                 auto visit=[&](int j){
                     Cell q=state[j];
                     du+=q.u-p.u;
-                    float k=c.effect==Effect::Ink ? .03f+.17f*std::min(grain[i],grain[j]) : 1.f;
+                    float k=c.effect==Effect::Ink ? .04f+.16f*std::min(grain[i],grain[j]) : 1.f;
                     dv+=k*(q.v-p.v);
                     frozen+=q.v>=1;
                 };
@@ -58,9 +58,38 @@ class Simulation {
                     p.v+=.08f*dv+uvv-.097f*p.v;
                     break;
                 }
-                case Effect::Ink:
+                case Effect::Ink: {
+                    // Mobile pigment diffuses through the paper (k is the
+                    // permeability). Capillary flow replaces water lost at the
+                    // drying edge and drags pigment outward from the centre of
+                    // the blot, which builds a darker rim.
+                    // A negative overshoot is numerical error, not pigment:
+                    // treat it as deposit so the total is conserved.
                     p.v+=dv;
+                    if(p.v<0){ p.u-=p.v; p.v=0; }
+                    const float w2=.5f*w, h2=.5f*h;
+                    float ri=(x-w2)*(x-w2)+(y-h2)*(y-h2), net=0;
+                    constexpr float outward=.02f;
+                    auto pull=[&](int j,int dx,int dy){
+                        float rj=(x+dx-w2)*(x+dx-w2)+(y+dy-h2)*(y+dy-h2);
+                        if(rj>ri) net-=outward*p.v;
+                        else if(rj<ri) net+=outward*state[j].v;
+                    };
+                    pull(l,-(x>0),0); pull(r,x+1<w,0);
+                    pull(i+up,0,-(y>0)); pull(i+down,0,y+1<h);
+                    // Fibres filter pigment out of the capillary inflow, so
+                    // the outer edge of the blot collects it.
+                    float filtered=net>0 ? .55f*net : 0.f;
+                    p.v+=net-filtered;
+                    p.u+=filtered;
+                    // Drying deposits pigment. Thin edges dry fastest and
+                    // fibres (grain) trap the deposit.
+                    float dry=.00012f*(1.f-std::min(1.f,p.v*1.6f));
+                    float deposit=std::min(p.v,dry*(.35f+.65f*grain[i]));
+                    p.v-=deposit;
+                    p.u+=deposit;
                     break;
+                }
                 case Effect::Crystal: {
                     // Offset hex rows. Exposed tips receive more vapor.
                     int side=y%2 ? r : l;
@@ -76,25 +105,35 @@ class Simulation {
                     break;
                 }
                 case Effect::Phase: {
-                    // u is temperature (melting point .5), v is liquid fraction.
-                    // Substrate cooling toward the supercooled ambient removes
-                    // latent heat. Phase change is limited to cells next to a
-                    // mostly opposite-phase neighbor (hex stencil), so the
-                    // metastable liquid stays liquid ahead of the front and
-                    // the front advances at the interface rate, not instantly.
-                    constexpr float Tm=.5f, half=.07f, latent=.30f, ambient=.34f;
-                    float T=p.u+du*.14f*(.65f+.7f*grain[i]);
-                    T+=.03f*(ambient-T);
-                    float phi=p.v;
+                    // u is temperature (melting point Tm), v is liquid fraction.
+                    // Freezing releases latent heat that diffusion and substrate
+                    // cooling remove. An exposed tip rejects heat faster and so
+                    // grows faster, which makes a smooth front unstable and
+                    // branches; the six-fold term matches the hex lattice.
+                    // Phase change stays at the interface, so the metastable
+                    // liquid ahead of the front remains liquid.
+                    constexpr float Tm=.5f, half=.06f, latent=.40f, ambient=.33f;
                     int side=y%2 ? r : l;
-                    auto opposed=[&](int j){ return std::abs(state[j].v-phi)>.20f; };
-                    bool interface=(phi>1e-4f && phi<.9999f) ||
-                        opposed(l) || opposed(r) || opposed(i+up) || opposed(i+down) ||
-                        opposed(side+up) || opposed(side+down);
+                    visit(side+up); visit(side+down);
+                    float T=p.u+du*.11f*(.6f+.9f*grain[i]);
+                    T+=.025f*(ambient-T);
+                    float phi=p.v;
+                    int solid=0;
+                    float nx=0, ny=0;
+                    auto inspect=[&](int j,int dx,int dy){
+                        if(state[j].v<.5f){ ++solid; nx+=dx; ny+=dy; }
+                    };
+                    inspect(l,-1,0); inspect(r,1,0);
+                    inspect(i+up,0,-1); inspect(i+down,0,1);
+                    inspect(side+up,y%2?1:-1,-1); inspect(side+down,y%2?1:-1,1);
+                    bool interface=(phi>1e-4f && phi<.9999f) || (solid>0 && solid<6);
                     if(interface){
+                        float aniso=solid ? 1+.35f*std::cos(6*std::atan2(ny,nx)) : 1.f;
+                        float tip=std::clamp((3.f-solid)/3.f,-.7f,1.f);
                         float eq=T<=Tm-half ? 0.f : T>=Tm+half ? 1.f :
                                  (T-(Tm-half))/(2*half);
-                        float rate=.032f*(.6f+.8f*grain[i]);
+                        float rate=.05f*(.45f+.55f*aniso)*(.55f+.95f*tip)
+                                   *(.6f+.8f*grain[i]);
                         float d=std::clamp(eq-phi,-rate,rate);
                         phi+=d;
                         T-=latent*d;
@@ -131,6 +170,7 @@ public:
             }
             int dx=x-c.width/2, dy=y-c.height/2;
             int radius=c.effect==Effect::Crystal ? 0 :
+                       c.effect==Effect::Ink ? std::clamp(std::min(c.width,c.height)/20,4,96) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
             if(c.effect==Effect::Phase){
@@ -150,6 +190,9 @@ public:
                 // a is the initial solid fraction: cold solid in supercooled liquid.
                 float T=.36f-.09f*a+(grain[i]-.5f)*.05f;
                 initial[i]={std::clamp(T,0.f,1.f),1-a};
+            } else if(c.effect==Effect::Ink){
+                // u starts empty: all pigment is mobile until it dries.
+                initial[i]={0,a};
             } else initial[i]={1-a,a};
         }
         state=next=initial;
@@ -169,20 +212,40 @@ public:
         return shade(c.color);
     }
 
+    // Writes into a host buffer with its own row stride, so a caller that
+    // already owns the destination does not need a full-frame temporary.
+    // The unit of stride is RGBA pixels, not bytes.
+    void shadeInto(RGBA* dst,size_t stride,bool straight,RGBA color) const {
+        if(!dst || stride<size_t(c.width)) throw std::invalid_argument("invalid shade buffer");
+        tbb::parallel_for(0,c.height,[&](int y){
+            for(int x=0;x<c.width;++x){
+                size_t i=size_t(y)*c.width+x;
+                float v=state[i].v;
+                if(c.effect==Effect::Ink) v=1-std::exp(-6*(v+1.1f*state[i].u));
+                if(c.effect==Effect::Reaction) v*=2.6f;
+                float cold=0;
+                if(c.effect==Effect::Phase){
+                    // Solid fraction. Freshly frozen ice near Tm is translucent;
+                    // older solid that cooled toward the ambient is opaque. A
+                    // fine frost speckle keeps flat interiors from looking empty.
+                    cold=std::clamp((.5f-state[i].u)*3.2f,0.f,1.f);
+                    float frost=.82f+.18f*grain[i];
+                    v=(1-v)*std::clamp(.40f+cold*1.05f,.40f,1.f)*frost;
+                }
+                float a=std::clamp(v*color.a,0.f,1.f);
+                RGBA p{a*color.r,a*color.g,a*color.b,a};
+                if(straight && p.a>0) p={p.r/p.a,p.g/p.a,p.b/p.a,p.a};
+                dst[y*stride+x]=p;
+            }
+        });
+    }
+    void shadeInto(RGBA* dst,size_t stride,bool straight) const {
+        shadeInto(dst,stride,straight,c.color);
+    }
+
     std::vector<RGBA> shade(RGBA color) const {
         std::vector<RGBA> pixels(state.size());
-        for(size_t i=0;i<state.size();++i){
-            float v=state[i].v;
-            if(c.effect==Effect::Ink) v=1-std::exp(-6*v);
-            if(c.effect==Effect::Reaction) v*=2.6f;
-            if(c.effect==Effect::Phase){
-                // Solid fraction. Freshly frozen ice near Tm is translucent;
-                // older solid that cooled toward the ambient is opaque.
-                v=(1-v)*std::clamp(.45f+(.5f-state[i].u)*2.2f,.45f,1.f)*(.94f+.06f*grain[i]);
-            }
-            float a=std::clamp(v*color.a,0.f,1.f);
-            pixels[i]={a*color.r,a*color.g,a*color.b,a};
-        }
+        shadeInto(pixels.data(),c.width,false,color);
         return pixels;
     }
 };

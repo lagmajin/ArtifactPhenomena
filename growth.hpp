@@ -26,38 +26,99 @@ private:
                v*((1-u)*hash(k+4099)+u*hash(k+4100));
     }
 
-    // Directed branching leaders. Lateral branches have a finite energy budget.
+    // Dielectric breakdown on a coarse lattice. The potential solves Laplace's
+    // equation between the top electrode, the grounded boundary and the tree;
+    // each empty neighbour of the tree grows with probability proportional to
+    // the local field, so tips advance faster than screened side cells. The
+    // tree is painted back into the reference-resolution fields.
     void arc(){
+        constexpr int CW=128, CH=72;
+        enum : unsigned char { Empty, Tree, Fixed };
+        std::vector<unsigned char> cell(size_t(CW)*CH,Empty);
+        std::vector<float> phi(size_t(CW)*CH,0.f);
+        auto at=[&](int x,int y){ return y*CW+x; };
+        // A narrow electrode at the top centre; the other walls are grounded.
+        for(int x=CW/2-6;x<=CW/2+6;++x){ cell[at(x,0)]=Fixed; phi[at(x,0)]=1; }
+        for(int x=0;x<CW;++x) cell[at(x,CH-1)]=Fixed;
+        for(int y=0;y<CH;++y){ cell[at(0,y)]=Fixed; cell[at(CW-1,y)]=Fixed; }
         unsigned k=seed;
-        struct Tip { float x,y,angle,life,time,power; };
-        std::vector<Tip> tips{{W*.5f,0,0,H*1.6f,0,1}};
-        while(!tips.empty()){
-            auto [x,y,a,life,t,p]=tips.back();
-            tips.pop_back();
-            while(life>0 && x>=0 && x<W && y>=0 && y<H){
-                a=.89f*a+(hash(++k)-.5f)*.95f;
-                if(p>.95f) a=std::clamp(a,-1.18f,1.18f);
-                if(p>.22f && hash(++k)<.066f){
-                    float side=hash(++k)<.5f ? -1.f : 1.f;
-                    float length=(20+170*hash(++k))*p;
-                    tips.push_back({x,y,a+side*1.35f,length,t,p*.58f});
-                }
-                for(int s=0;s<6;++s){
-                    for(int j=std::max(0,int(y)-4);j<=std::min(H-1,int(y)+4);++j)
-                    for(int i=std::max(0,int(x)-4);i<=std::min(W-1,int(x)+4);++i){
-                        float d=(x-i)*(x-i)+(y-j)*(y-j);
-                        float value=p*(.8f*std::exp(-d/(.25f+p))+.2f*std::exp(-d/8));
-                        int index=j*W+i;
-                        if(value>density[index]){
-                            density[index]=value;
-                            arrival[index]=t;
-                        }
+        auto rnd=[&](){ return hash(++k); };
+        auto relax=[&](int sweeps){
+            constexpr float omega=1.7f;
+            for(int s=0;s<sweeps;++s)
+                for(int y=1;y<CH-1;++y)
+                    for(int x=1;x<CW-1;++x){
+                        int i=y*CW+x;
+                        if(cell[i]) continue;
+                        float target=.25f*(phi[i-1]+phi[i+1]+phi[i-CW]+phi[i+CW]);
+                        phi[i]+=omega*(target-phi[i]);
                     }
-                    x+=.5f*std::sin(a); y+=.5f*std::cos(a);
-                    life-=.5f; t+=.5f/(180*p);
+        };
+        struct Reached { int x,y; float t; };
+        // Project the coarse tree into the reference-resolution fields.
+        auto paint=[&](const std::vector<Reached>& reached){
+            float scale=float(W)/CW;
+            int reach=int(std::ceil(scale*3.0f));
+            for(auto& p:reached){
+                float cx=(p.x+.5f)*scale, cy=(p.y+.5f)*float(H)/CH;
+                for(int y=std::max(0,int(cy)-reach);y<std::min(H,int(cy)+reach+1);++y)
+                for(int x=std::max(0,int(cx)-reach);x<std::min(W,int(cx)+reach+1);++x){
+                    float d=std::hypot(x+.5f-cx,y+.5f-cy)/scale;
+                    float value=std::exp(-d*d/3.5f);
+                    int index=y*W+x;
+                    if(value>density[index]){
+                        density[index]=value;
+                        arrival[index]=p.t;
+                    }
                 }
             }
+        };
+        std::vector<Reached> reached{{CW/2,2,0}};
+        cell[at(CW/2,2)]=Tree; phi[at(CW/2,2)]=1;
+        std::vector<int> candidates;
+        std::vector<int> stamp(size_t(CW)*CH,-1);
+        int tag=0;
+        constexpr int steps=180;
+        constexpr int picks=3;
+        constexpr float eta=1.0f;
+        auto weight=[&](int j){ return std::pow(std::max(phi[j],1e-4f),eta); };
+        for(int step=0;step<steps;++step){
+            relax(step ? 70 : 2500);
+            for(int pick=0;pick<picks;++pick){
+                candidates.clear();
+                ++tag;
+                for(auto& p:reached){
+                    const int dx[4]={1,-1,0,0}, dy[4]={0,0,1,-1};
+                    for(int n=0;n<4;++n){
+                        int nx=p.x+dx[n], ny=p.y+dy[n];
+                        if(nx<1 || nx>=CW-1 || ny<1 || ny>=CH-1) continue;
+                        int j=at(nx,ny);
+                        if(cell[j]!=Empty || stamp[j]==tag) continue;
+                        stamp[j]=tag;
+                        candidates.push_back(j);
+                    }
+                }
+                if(candidates.empty()){ paint(reached); return; }
+                int chosen=candidates.back();
+                if(rnd()<.30f){
+                    // Stochastic branching: some picks ignore the field, as a
+                    // step leader does, instead of always following the tip.
+                    chosen=candidates[std::min(size_t(rnd()*candidates.size()),
+                                               candidates.size()-1)];
+                } else {
+                    double total=0;
+                    for(int j:candidates) total+=weight(j);
+                    double r=rnd()*total;
+                    for(int j:candidates){
+                        r-=weight(j);
+                        if(r<=0){ chosen=j; break; }
+                    }
+                }
+                cell[chosen]=Tree; phi[chosen]=1;
+                reached.push_back({chosen%CW,chosen/CW,float(step+1)/steps*2.8f});
+            }
         }
+        paint(reached);
     }
 
     // Shortest travel times through a spatially varying medium.

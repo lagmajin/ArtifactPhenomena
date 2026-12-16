@@ -75,6 +75,13 @@ public:
         size_t w=c.width,h=c.height;
         if(!dst || stride<w || capacity<w || (capacity-w)/stride<h-1)
             throw std::invalid_argument("invalid output buffer");
+        if(frame<0) throw std::invalid_argument("negative frame");
+        if(model==Model::Grid){
+            // Shade straight into the host buffer; no full-frame temporary.
+            grid->seek(frame);
+            grid->shadeInto(dst,stride,mode==Alpha::Straight);
+            return;
+        }
         auto pixels=render(frame);
         for(size_t y=0;y<h;y++){
             auto src=pixels.data()+y*w;
