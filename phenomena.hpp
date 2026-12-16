@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace artifact {
-enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet };
+enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -211,6 +211,27 @@ class Simulation {
                     p.v=vel;
                     break;
                 }
+                case Effect::Cavitation: {
+                    // u is the liquid pressure, v the bubble radius. A
+                    // standing acoustic field decides where the liquid is
+                    // stretched: bubbles grow in the low-pressure antinodes
+                    // (surface tension resists small radii), collapse in the
+                    // nodes, and pop at the maximum.
+                    float target=.5f+.38f*std::sin(x*.045f)*std::cos(y*.055f);
+                    float pressure=std::clamp(p.u+du*.05f+.05f*(target-p.u),0.f,1.f);
+                    float radius=p.v;
+                    if(radius>0.f){
+                        float surface=.018f/std::max(radius,.06f);
+                        float drive=(.58f-pressure)-surface;
+                        radius=std::clamp(radius+.03f*drive,0.f,1.f);
+                        if(radius>=1.f) radius=0.f;
+                    } else if(pressure<.25f && grain[i]>.45f){
+                        radius=.12f;
+                    }
+                    p.u=pressure;
+                    p.v=radius;
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -243,6 +264,7 @@ public:
                        c.effect==Effect::Mycelium ? std::clamp(std::min(c.width,c.height)/30,3,64) :
                        c.effect==Effect::Peel ? std::clamp(std::min(c.width,c.height)/24,3,64) :
                        c.effect==Effect::Magnet ? std::clamp(std::min(c.width,c.height)/16,4,128) :
+                       c.effect==Effect::Cavitation ? std::clamp(std::min(c.width,c.height)/24,3,64) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
             if(c.effect==Effect::Phase){
@@ -274,6 +296,9 @@ public:
             } else if(c.effect==Effect::Magnet){
                 // Raised pool with no initial velocity.
                 initial[i]={a,0};
+            } else if(c.effect==Effect::Cavitation){
+                // Standing acoustic pressure field with a vapour seed.
+                initial[i]={.5f+.38f*std::sin(x*.045f)*std::cos(y*.055f),a};
             } else initial[i]={1-a,a};
         }
         state=next=initial;
