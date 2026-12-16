@@ -8,7 +8,7 @@
 
 namespace artifact {
 enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation,
-                    Leidenfrost, Sintering, Granular };
+                    Leidenfrost, Sintering, Granular, Paper };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -284,6 +284,28 @@ class Simulation {
                     p.v=std::clamp(p.v-fineDown+fineIn+.04f*dv,0.f,1.f);
                     break;
                 }
+                case Effect::Paper: {
+                    // u is the sheet height, v its velocity. Bending resists
+                    // short waves, in-plane compression destabilises long ones,
+                    // so an intermediate wavelength becomes the wrinkle
+                    // spacing. The biharmonic is the 13-point stencil.
+                    float height=p.u, vel=p.v;
+                    auto H=[&](int xx,int yy){
+                        return state[std::clamp(yy,0,h-1)*w+
+                                     std::clamp(xx,0,w-1)].u;
+                    };
+                    float bi=20.f*H(x,y)
+                        -8.f*(H(x-1,y)+H(x+1,y)+H(x,y-1)+H(x,y+1))
+                        +2.f*(H(x-1,y-1)+H(x+1,y-1)+H(x-1,y+1)+H(x+1,y+1))
+                        +(H(x-2,y)+H(x+2,y)+H(x,y-2)+H(x,y+2));
+                    float accel=-.16f*bi+.55f*du-.10f*vel
+                               +.03f*(grain[i]-.5f);
+                    vel+=accel*.5f;
+                    height=std::clamp(height+vel*.5f,0.f,1.f);
+                    p.u=height;
+                    p.v=vel;
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -319,6 +341,7 @@ public:
                        c.effect==Effect::Cavitation ? std::clamp(std::min(c.width,c.height)/24,3,64) :
                        c.effect==Effect::Leidenfrost ? std::clamp(std::min(c.width,c.height)/18,4,96) :
                        c.effect==Effect::Sintering ? std::clamp(std::min(c.width,c.height)/24,3,64) :
+                       c.effect==Effect::Paper ? std::clamp(std::min(c.width,c.height)/6,6,160) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
             if(c.effect==Effect::Phase){
@@ -356,6 +379,9 @@ public:
             } else if(c.effect==Effect::Leidenfrost){
                 // A droplet on a dry hot plate: the film builds from zero.
                 initial[i]={0,a};
+            } else if(c.effect==Effect::Paper){
+                // A flat sheet patch with a little initial relief.
+                initial[i]={a,0};
             } else if(c.effect==Effect::Granular){
                 // Large grains in a loosely packed fine bed.
                 initial[i]={a,.6f*(1-a)};
@@ -404,6 +430,7 @@ public:
                 if(c.effect==Effect::Magnet) v=std::clamp(state[i].u*1.4f,0.f,1.f);
                 if(c.effect==Effect::Sintering) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Granular) v=std::clamp(state[i].u,0.f,1.f);
+                if(c.effect==Effect::Paper) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Leidenfrost)
                     v=std::clamp(v+.60f*state[i].u*(1.f-v),0.f,1.f);
                 float cold=0;
