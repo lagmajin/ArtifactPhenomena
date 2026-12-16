@@ -1,0 +1,33 @@
+#version 450
+// Shortest arrival times for the rust effect, mirroring the propagation in
+// Growth::fronts() (growth.hpp). The CPU priority queue is sequential, so the
+// GPU uses a parallel relaxation: each dispatch lets every cell take the best
+// arrival from its eight neighbours and the host repeats until it converges.
+// Floating-point order differs from the CPU, so the comparison is by
+// tolerance, not bit exact.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer ArrivalIn { float arrival[]; } aIn;
+layout(std430, binding=1) writeonly buffer ArrivalOut { float arrivalNext[]; } aOut;
+layout(std430, binding=2) readonly buffer Density { float density[]; } den;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    float best = aIn.arrival[i];
+    // The destination cell's medium sets the resistance of every incoming edge.
+    float resistance = .15 + 2.8 * den.density[i] * den.density[i];
+    for (int dy = -1; dy <= 1; ++dy)
+    for (int dx = -1; dx <= 1; ++dx) {
+        if (dx == 0 && dy == 0) continue;
+        int x = p.x + dx, y = p.y + dy;
+        if (x < 0 || x >= w || y < 0 || y >= h) continue;
+        float step = (dx != 0 && dy != 0) ? 1.414214 : 1.;
+        best = min(best, aIn.arrival[y * w + x] + resistance * step / 42.);
+    }
+    aOut.arrivalNext[i] = best;
+}
