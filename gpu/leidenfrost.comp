@@ -27,7 +27,8 @@ void main() {
         dv += src.cells[n[k]].y - c.y;
     }
 
-    float film = c.x + .008 * c.y + .20 * du;
+    // Evaporation happens at the droplet edge.
+    float film = c.x + .032 * c.y * (1. - c.y) + .20 * du;
     film *= .996;
     float net = 0;
     for (int k = 0; k < 4; ++k) {

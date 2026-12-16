@@ -262,7 +262,9 @@ class Simulation {
                     // pressure levitates and deforms it, and escapes at the
                     // rim, so the droplet wanders and oscillates instead of
                     // settling.
-                    float film=p.u+.008f*p.v+.20f*du;
+                    // Evaporation happens at the droplet edge, where the film
+                    // meets the hot plate, not uniformly under it.
+                    float film=p.u+.032f*p.v*(1.f-p.v)+.20f*du;
                     film*=.996f;
                     float net=0;
                     auto push=[&](int j){
