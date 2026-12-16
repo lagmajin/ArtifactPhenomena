@@ -1,0 +1,28 @@
+#version 450
+// One Jacobi sweep of the arc potential, mirroring the relaxation in
+// Growth::arc() (growth.hpp). The CPU uses sequential Gauss-Seidel SOR, so a
+// parallel relaxation reaches the same solution with a different path; the
+// tree selection stays sequential on the host.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer PhiIn { float phi[]; } inPhi;
+layout(std430, binding=1) writeonly buffer PhiOut { float phiOut[]; } outPhi;
+layout(std430, binding=2) readonly buffer Mask { uint pinned[]; } msk;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    if (msk.pinned[i] != 0u || p.x == 0 || p.y == 0 || p.x + 1 == w || p.y + 1 == h) {
+        outPhi.phiOut[i] = inPhi.phi[i];
+        return;
+    }
+    float target = .25 * (inPhi.phi[i - 1] + inPhi.phi[i + 1]
+                       + inPhi.phi[i - w] + inPhi.phi[i + w]);
+    // Weighted Jacobi: over-relaxation would diverge without the
+    // sequential order the CPU's SOR relies on.
+    outPhi.phiOut[i] = inPhi.phi[i] + .8 * (target - inPhi.phi[i]);
+}

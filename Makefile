@@ -24,7 +24,7 @@ check-movies: all
 	bash test_movies.sh
 
 # Needs a Vulkan compute device and glslangValidator; not part of check.
-gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv gpu/cavitation.spv gpu/leidenfrost.spv gpu/sinter.spv gpu/granular.spv gpu/paper.spv gpu/electromigration.spv gpu/dendrite.spv gpu/buckling.spv gpu/reaction.spv gpu/surface.spv build/surface_parity gpu/rust.spv gpu/cracks.spv build/growth_parity gpu/film.spv build/film_parity gpu/coffee.spv build/coffee_parity gpu/coil.spv build/coil_parity
+gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv gpu/cavitation.spv gpu/leidenfrost.spv gpu/sinter.spv gpu/granular.spv gpu/paper.spv gpu/electromigration.spv gpu/dendrite.spv gpu/buckling.spv gpu/reaction.spv gpu/surface.spv build/surface_parity gpu/rust.spv gpu/cracks.spv build/growth_parity gpu/film.spv build/film_parity gpu/coffee.spv build/coffee_parity gpu/coil.spv build/coil_parity gpu/arc.spv build/arc_parity
 	./build/gpu_parity crystal gpu/crystal.spv
 	./build/gpu_parity ink gpu/ink.spv
 	./build/gpu_parity phase gpu/phase.spv
@@ -46,6 +46,7 @@ gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycel
 	./build/film_parity gpu/film.spv
 	./build/coffee_parity gpu/coffee.spv
 	./build/coil_parity gpu/coil.spv
+	./build/arc_parity gpu/arc.spv
 build/surface_parity: gpu/surface_parity.cpp gpu/surface.comp surface.hpp phenomena.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/surface_parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
@@ -61,6 +62,9 @@ build/coffee_parity: gpu/coffee_parity.cpp gpu/coffee.comp coffee.hpp phenomena.
 build/coil_parity: gpu/coil_parity.cpp gpu/coil.comp coil.hpp phenomena.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/coil_parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
+build/arc_parity: gpu/arc_parity.cpp gpu/arc.comp growth.hpp phenomena.hpp
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/arc_parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
 build/gpu_parity: gpu/parity.cpp gpu/crystal.comp gpu/ink.comp gpu/phase.comp gpu/mycelium.comp gpu/peel.comp gpu/magnet.comp gpu/cavitation.comp gpu/leidenfrost.comp gpu/sinter.comp gpu/granular.comp gpu/paper.comp gpu/electromigration.comp gpu/dendrite.comp gpu/buckling.comp gpu/reaction.comp phenomena.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
