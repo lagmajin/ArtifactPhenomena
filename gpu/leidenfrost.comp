@@ -1,0 +1,39 @@
+#version 450
+// One step of the leidenfrost effect, mirroring Simulation::step() in
+// phenomena.hpp. The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    float du = 0;
+    float dv = 0;
+    for (int k = 0; k < 4; ++k) {
+        du += src.cells[n[k]].x - c.x;
+        dv += src.cells[n[k]].y - c.y;
+    }
+
+    float film = c.x + .008 * c.y + .20 * du;
+    film *= .996;
+    float net = 0;
+    for (int k = 0; k < 4; ++k) {
+        float d = src.cells[n[k]].x - film;
+        net += d > 0 ? .04 * d * src.cells[n[k]].y : .04 * d * c.y;
+    }
+    float drop = clamp(c.y + net + .01 * dv, 0., 1.);
+    dst.cells[i] = vec2(clamp(film, 0., 1.), drop);
+}
