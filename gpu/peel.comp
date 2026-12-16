@@ -24,7 +24,8 @@ void main() {
     for (int k = 0; k < 4; ++k) du += src.cells[n[k]].x - c.x;
 
     float height = c.x;
-    height += .20 * du;
+    // A lifted flap bends less stiffly than a flat film.
+    height += .20 * (1. - .5 * height) * du;
     height += .07 * c.y * (1. - height) * (.4 + .6 * gr.grain[i]);
     height *= .9995;
 

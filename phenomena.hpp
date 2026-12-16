@@ -192,7 +192,8 @@ class Simulation {
                     // up; the lifted edge spreads the film outward. Grain
                     // gives the adhesion map its heterogeneity.
                     float h=p.u;
-                    h+=.20f*du;
+                    // A lifted flap bends less stiffly than a flat film.
+                    h+=.20f*(1.f-.5f*h)*du;
                     h+=.07f*p.v*(1.f-h)*(.4f+.6f*grain[i]);
                     h*=.9995f;
                     int filmNeighbours=0;
