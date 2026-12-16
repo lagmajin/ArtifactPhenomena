@@ -1,0 +1,45 @@
+#version 450
+// One step of the granular effect, mirroring Simulation::step() in
+// phenomena.hpp. The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    float du = 0;
+    float dv = 0;
+    for (int k = 0; k < 4; ++k) {
+        du += src.cells[n[k]].x - c.x;
+        dv += src.cells[n[k]].y - c.y;
+    }
+
+    int below = p.y + 1 < h ? i + w : i;
+    int above = p.y > 0 ? i - w : i;
+    float voidSelf = max(0., 1. - c.x - c.y);
+    float voidBelow = p.y + 1 < h
+        ? max(0., 1. - src.cells[below].x - src.cells[below].y) : 0.;
+    float voidAbove = p.y > 0
+        ? max(0., 1. - src.cells[above].x - src.cells[above].y) : 0.;
+    float fineDown = .25 * min(c.y, voidBelow);
+    float fineIn = .25 * min(src.cells[above].y, voidSelf);
+    float riseUp = p.y + 1 < h
+        ? .8 * min(min(fineDown, src.cells[below].x), voidSelf) : 0.;
+    float riseIn = p.y > 0
+        ? .8 * min(min(.25 * min(src.cells[above].y, voidSelf), c.x), voidAbove) : 0.;
+    dst.cells[i] = vec2(clamp(c.x + riseUp - riseIn + .04 * du, 0., 1.),
+                       clamp(c.y - fineDown + fineIn + .04 * dv, 0., 1.));
+}
