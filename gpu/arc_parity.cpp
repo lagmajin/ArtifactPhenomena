@@ -270,8 +270,8 @@ int main(int argc, char** argv){
             if(candidates.empty()) break;
             int chosen=candidates.back();
             if(rnd()<.30f){
-                chosen=candidates[std::min(size_t(rnd()*candidates.size()),
-                                           candidates.size()-1)];
+                chosen=candidates[0];
+                for(int j:candidates) if(phi[j]<phi[chosen]) chosen=j;
             } else {
                 double total=0;
                 for(int j:candidates) total+=weight(j);

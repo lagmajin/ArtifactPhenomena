@@ -101,10 +101,10 @@ private:
                 if(candidates.empty()){ paint(reached); return; }
                 int chosen=candidates.back();
                 if(rnd()<.30f){
-                    // Stochastic branching: some picks ignore the field, as a
-                    // step leader does, instead of always following the tip.
-                    chosen=candidates[std::min(size_t(rnd()*candidates.size()),
-                                               candidates.size()-1)];
+                    // Stochastic branching: start a side leader at the weakest
+                    // field instead of following the main tip.
+                    chosen=candidates[0];
+                    for(int j:candidates) if(phi[j]<phi[chosen]) chosen=j;
                 } else {
                     double total=0;
                     for(int j:candidates) total+=weight(j);
