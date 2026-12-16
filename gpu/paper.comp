@@ -34,7 +34,9 @@ void main() {
                                clamp(cx + ox[k], 0, w - 1)].x;
 
     float g = gr.grain[i];
-    float accel = -.16 * bi + .55 * du - .10 * c.y + .03 * (g - .5);
+    // A lifted region is less constrained in plane.
+    float accel = -.16 * bi + .55 * (1. - .5 * c.x) * du
+                - .10 * c.y + .03 * (g - .5);
     float vel = c.y + accel * .5;
     float height = clamp(c.x + vel * .5, 0., 1.);
     dst.cells[i] = vec2(height, vel);
