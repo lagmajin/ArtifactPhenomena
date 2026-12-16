@@ -289,7 +289,10 @@ class Simulation {
                     // Brazil-nut effect. A little mixing keeps the bed fluid.
                     int down=y+1<h ? i+w : i;
                     int above=y ? i-w : i;
-                    float voidSelf=std::max(0.f,1.f-p.u-p.v);
+                    // Compacted grains leave less void.
+                    float around=.25f*(state[l].u+state[r].u+state[above].u+state[down].u);
+                    float voidSelf=std::max(0.f,1.f-p.u-p.v)
+                                   *(1.f-.3f*std::min(1.f,around));
                     float voidBelow=y+1<h ? std::max(0.f,1.f-state[down].u-state[down].v) : 0.f;
                     float voidAbove=y ? std::max(0.f,1.f-state[above].u-state[above].v) : 0.f;
                     float fineDown=.25f*std::min(p.v,voidBelow);

@@ -29,7 +29,10 @@ void main() {
 
     int below = p.y + 1 < h ? i + w : i;
     int above = p.y > 0 ? i - w : i;
-    float voidSelf = max(0., 1. - c.x - c.y);
+    // Compacted grains leave less void.
+    float around = .25 * (src.cells[l].x + src.cells[r].x
+                        + src.cells[i + up].x + src.cells[i + down].x);
+    float voidSelf = max(0., 1. - c.x - c.y) * (1. - .3 * min(1., around));
     float voidBelow = p.y + 1 < h
         ? max(0., 1. - src.cells[below].x - src.cells[below].y) : 0.;
     float voidAbove = p.y > 0
