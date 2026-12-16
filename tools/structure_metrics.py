@@ -1,0 +1,70 @@
+"""Structure metrics for rendered PAM frames.
+
+Usage: python3 tools/structure_metrics.py frame.pam [more.pam ...]
+
+Prints, per file:
+  mean      mean alpha in [0, 1]
+  entropy   Shannon entropy of the alpha histogram, normalised to [0, 1]
+  peaks     local maxima of the alpha field (alpha > 8/255, greater than
+            its four neighbours)
+  spacing   mean nearest-neighbour distance between peaks, in pixels
+            (0 when there are fewer than two peaks)
+"""
+import math
+import sys
+from pathlib import Path
+
+
+def read_alpha(path):
+    data = Path(path).read_bytes()
+    head, payload = data.split(b"ENDHDR\n", 1)
+    fields = dict(line.split(b" ", 1) for line in head.split(b"\n") if b" " in line)
+    w, h = int(fields[b"WIDTH"]), int(fields[b"HEIGHT"])
+    return w, h, payload[3::4]  # every fourth byte is alpha
+
+
+def metrics(path):
+    w, h, alpha = read_alpha(path)
+    n = len(alpha)
+    mean = sum(alpha) / n / 255
+    histogram = [0] * 256
+    for value in alpha:
+        histogram[value] += 1
+    entropy = 0.0
+    for count in histogram:
+        if count:
+            p = count / n
+            entropy -= p * math.log(p)
+    entropy /= math.log(256)
+
+    peaks = []
+    for y in range(1, h - 1):
+        row = alpha[y * w:(y + 1) * w]
+        for x in range(1, w - 1):
+            value = row[x]
+            if value > 8 and value > row[x - 1] and value > row[x + 1] \
+                    and value > alpha[(y - 1) * w + x] and value > alpha[(y + 1) * w + x]:
+                peaks.append((x, y))
+    spacing = 0.0
+    if len(peaks) > 1:
+        total = 0.0
+        for i, (x, y) in enumerate(peaks):
+            best = float("inf")
+            for j, (px, py) in enumerate(peaks):
+                if i == j:
+                    continue
+                d = (x - px) ** 2 + (y - py) ** 2
+                if d < best:
+                    best = d
+            total += math.sqrt(best)
+        spacing = total / len(peaks)
+    return mean, entropy, len(peaks), spacing
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    for name in sys.argv[1:]:
+        mean, entropy, peaks, spacing = metrics(name)
+        print(f"{Path(name).name}: mean={mean:.4f} entropy={entropy:.6f} "
+              f"peaks={peaks} spacing={spacing:.2f}")
