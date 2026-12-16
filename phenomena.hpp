@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace artifact {
-enum class Effect { Crystal, Reaction, Ink, Phase };
+enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -142,6 +142,31 @@ class Simulation {
                     p.v=std::clamp(phi,0.f,1.f);
                     break;
                 }
+                case Effect::Mycelium: {
+                    // u is nutrient, v is hypha. Only tips (exactly one hypha
+                    // neighbour) extend, into nutrient-rich cells; a tip with
+                    // several free neighbours splits, so the network branches
+                    // as it consumes the nutrient.
+                    int side=y%2 ? r : l;
+                    visit(side+up); visit(side+down);
+                    int neighbours[6]={l,r,i+up,i+down,side+up,side+down};
+                    int tips=0;
+                    for(int j:neighbours) tips+=state[j].v>.05f;
+                    float nutrient=std::max(0.f,p.u+du*.03f);
+                    float biomass=p.v;
+                    if(biomass>.05f){
+                        nutrient-=.09f*std::min(1.f,biomass);
+                    } else if(tips && nutrient>.15f){
+                        // Isolated tips grow fastest; a seed disc still sprouts.
+                        float focus=tips==1 ? 1.f : tips==2 ? .15f : .02f;
+                        float grow=.22f*nutrient*focus*(.35f+.65f*grain[i]);
+                        biomass=std::min(1.f,grow);
+                        nutrient-=grow*.5f;
+                    }
+                    p.u=std::clamp(nutrient,0.f,1.f);
+                    p.v=biomass;
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -171,6 +196,7 @@ public:
             int dx=x-c.width/2, dy=y-c.height/2;
             int radius=c.effect==Effect::Crystal ? 0 :
                        c.effect==Effect::Ink ? std::clamp(std::min(c.width,c.height)/20,4,96) :
+                       c.effect==Effect::Mycelium ? std::clamp(std::min(c.width,c.height)/30,3,64) :
                        c.effect==Effect::Phase ? std::clamp(std::min(c.width,c.height)/24,3,48) : 9;
             bool spot=dx*dx+dy*dy<=radius*radius;
             if(c.effect==Effect::Phase){
@@ -193,6 +219,9 @@ public:
             } else if(c.effect==Effect::Ink){
                 // u starts empty: all pigment is mobile until it dries.
                 initial[i]={0,a};
+            } else if(c.effect==Effect::Mycelium){
+                // Full nutrient field with a hypha seed.
+                initial[i]={1,a};
             } else initial[i]={1-a,a};
         }
         state=next=initial;
@@ -223,6 +252,7 @@ public:
                 float v=state[i].v;
                 if(c.effect==Effect::Ink) v=1-std::exp(-6*(v+1.1f*state[i].u));
                 if(c.effect==Effect::Reaction) v*=2.6f;
+                if(c.effect==Effect::Mycelium) v=std::min(1.f,v*1.35f);
                 float cold=0;
                 if(c.effect==Effect::Phase){
                     // Solid fraction. Freshly frozen ice near Tm is translucent;

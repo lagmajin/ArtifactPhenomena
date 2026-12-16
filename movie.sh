@@ -17,7 +17,7 @@ case "$effect" in
     coffee) bg=0xf5eddc ;;
     cracks) bg=0xd8b48a ;;
     rust) bg=0x95a6ae ;;
-    crystal|ink|reaction|arc|film|coil|surface|phase) bg=0x09131f ;;
+    crystal|ink|reaction|arc|film|coil|surface|phase|mycelium) bg=0x09131f ;;
     *) exit 2 ;;
 esac
 output=${MOVIE_DIR:-build/movies}

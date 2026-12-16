@@ -120,7 +120,8 @@ int main(){
         animated+=std::abs(p.r-second[i].r)>.05f && std::abs(p.r-p.b)>.05f;
     }
     assert(animated>500);
-    for(auto effect:{Effect::Crystal,Effect::Reaction,Effect::Ink,Effect::Phase}){
+    for(auto effect:{Effect::Crystal,Effect::Reaction,Effect::Ink,Effect::Phase,
+                     Effect::Mycelium}){
         Simulation sim({effect,96,64});
         auto zero=sim.render(0), later=sim.render(20);
         auto red=sim.shade({1,0,0,1});
