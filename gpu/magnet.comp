@@ -1,0 +1,34 @@
+#version 450
+// One step of the magnet effect, mirroring Simulation::step() in
+// phenomena.hpp. The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    int side = (p.y % 2 == 1) ? r : l;
+    float du = 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    for (int k = 0; k < 4; ++k) du += src.cells[n[k]].x - c.x;
+    int hx[2] = int[2](side + up, side + down);
+    for (int k = 0; k < 2; ++k) du += src.cells[hx[k]].x - c.x;
+
+    float g = gr.grain[i];
+    float accel = .30 * c.x * (1. - c.x) + .50 * du + .04 * (g - .5) * c.x;
+    float vel = (c.y + accel * .35) * .965;
+    float height = clamp(c.x + vel * .35, 0., 1.);
+    dst.cells[i] = vec2(height, vel);
+}
