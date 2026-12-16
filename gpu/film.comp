@@ -1,0 +1,95 @@
+#version 450
+// The film effect, mirroring Film::render() in film.hpp. Every pixel is
+// independent, so one invocation handles one pixel.
+// The CPU implementation stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) writeonly buffer Out { vec4 pixels[]; } outPixels;
+
+layout(push_constant) uniform Params {
+    ivec2 size;
+    float fps;
+    int frame;
+    float thicknessNm;
+    float drainage;
+    float exposure;
+} params;
+
+float airyTerm(float amplitude, float s) {
+    float r = amplitude * amplitude;
+    float a = 4 * r * s * s;
+    return a == 0 ? 0 : a / ((1 - r) * (1 - r) + a);
+}
+
+float filmReflectance(float cosine, float nm, float wavelength) {
+    const float n = 1.33;
+    float t = sqrt(1 - (1 - cosine * cosine) / (n * n));
+    float s = sin(6.2831853 * n * nm * t / wavelength);
+    return .5 * (airyTerm((cosine - n * t) / (cosine + n * t), s)
+               + airyTerm((n * cosine - t) / (n * cosine + t), s));
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    float time = float(params.frame) / params.fps;
+    float radius = .44 * float(min(w, h));
+    float wallAge = mod(time, 6.);
+    bool wallIntact = wallAge < 4.;
+    float cx[2] = float[2](-.10, .26);
+    float cy[2] = float[2](.04, -.06);
+    float cr[2] = float[2](.80, .55);
+    float burst[2] = float[2](9., 13.);
+    float phase[2] = float[2](0., 1.7);
+
+    float u = (float(p.x) + .5 - float(w) * .5) / radius;
+    float v = (float(p.y) + .5 - float(h) * .5) / radius;
+    float d[2];
+    for (int k = 0; k < 2; ++k)
+        d[k] = length(vec2(u - cx[k], v - cy[k])) / cr[k];
+    int owner = -1;
+    float best = 2.;
+    for (int k = 0; k < 2; ++k) {
+        if (d[k] >= 1) continue;
+        float remain = 1 - mod(time + phase[k], burst[k]) / burst[k];
+        if (remain <= .02) continue;
+        if (d[k] < best) { best = d[k]; owner = k; }
+    }
+    if (owner < 0) { outPixels.pixels[p.y * w + p.x] = vec4(0); return; }
+    float z = sqrt(max(0., 1. - best * best));
+    // Procedural drainage bands advected down the sphere.
+    float flow = v - .18 * time + .09 * sin(5 * u + 3 * v + time);
+    float dist[2] = float[2](d[0], d[1]);
+    float nm = 0;
+    for (int k = 0; k < 2; ++k) {
+        float age = mod(time + phase[k], burst[k]);
+        float base = params.thicknessNm * exp(-params.drainage * age);
+        float value = base * (1 + .55 * v + .09 * sin(11 * flow)
+                              + .035 * sin(21 * flow + 6 * u));
+        if (k == owner) nm = value;
+    }
+    if (d[0] < 1 && d[1] < 1) {
+        // Shared wall: both films stack until the wall bursts, after which
+        // the merged bubble carries the thicker film.
+        float gap = abs(d[0] - d[1]);
+        float otherAge = mod(time + phase[owner == 0 ? 1 : 0], burst[owner == 0 ? 1 : 0]);
+        float other = params.thicknessNm * exp(-params.drainage * otherAge)
+                    * (1 + .55 * v + .09 * sin(11 * flow) + .035 * sin(21 * flow + 6 * u));
+        if (wallIntact && gap < .05) nm += .5 * other;
+        if (!wallIntact) {
+            float age0 = mod(time + phase[0], burst[0]);
+            float age1 = mod(time + phase[1], burst[1]);
+            float t0 = params.thicknessNm * exp(-params.drainage * age0)
+                     * (1 + .55 * v + .09 * sin(11 * flow) + .035 * sin(21 * flow + 6 * u));
+            float t1 = params.thicknessNm * exp(-params.drainage * age1)
+                     * (1 + .55 * v + .09 * sin(11 * flow) + .035 * sin(21 * flow + 6 * u));
+            nm = max(t0, t1);
+        }
+    }
+    float coverage = min(1., (1 - best * best) * radius * .5);
+    float red = coverage * (1 - exp(-params.exposure * filmReflectance(z, nm, 650)));
+    float green = coverage * (1 - exp(-params.exposure * filmReflectance(z, nm, 530)));
+    float blue = coverage * (1 - exp(-params.exposure * filmReflectance(z, nm, 460)));
+    outPixels.pixels[p.y * w + p.x] = vec4(red, green, blue, max(max(red, green), blue));
+}
