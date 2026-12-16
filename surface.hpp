@@ -39,16 +39,18 @@ class Surface {
     void step(){
         // Damped response to the tension difference. Clamp face Courant
         // number to 0.22: four outgoing faces plus diffusion cost < 1.
-        auto accelerate=[&](float old,float delta){
-            return std::clamp(.955f*old+strength*delta,-.22f,.22f);
+        // A thinner film responds more strongly to the tension difference.
+        auto accelerate=[&](float old,float delta,float response){
+            return std::clamp(.955f*old+response*delta,-.22f,.22f);
         };
         tbb::parallel_for(0,height,[&](int y){
             for(int x=0;x<width;x++){
                 int i=y*width+x;
                 auto& f=velocity[i];
                 float s=state[i].soap;
-                if(x+1<width) f.u=accelerate(f.u,s-state[i+1].soap);
-                if(y+1<height) f.v=accelerate(f.v,s-state[i+width].soap);
+                float response=strength*(1.5f-.5f*std::min(1.f,depth[i]));
+                if(x+1<width) f.u=accelerate(f.u,s-state[i+1].soap,response);
+                if(y+1<height) f.v=accelerate(f.v,s-state[i+width].soap,response);
             }
         });
         // Liquid depth follows the convergent tension-driven flow, then a

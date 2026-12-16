@@ -36,10 +36,12 @@ void main() {
         // Clamp the face Courant number to 0.22.
         vec2 f = vel.face[i];
         float s = src.mass[i].x;
+        // A thinner film responds more strongly to the tension difference.
+        float response = params.strength * (1.5 - .5 * min(1., dep.depth[i]));
         if (p.x + 1 < w)
-            f.x = clamp(.955 * f.x + params.strength * (s - src.mass[i + 1].x), -.22, .22);
+            f.x = clamp(.955 * f.x + response * (s - src.mass[i + 1].x), -.22, .22);
         if (p.y + 1 < h)
-            f.y = clamp(.955 * f.y + params.strength * (s - src.mass[i + w].x), -.22, .22);
+            f.y = clamp(.955 * f.y + response * (s - src.mass[i + w].x), -.22, .22);
         vel.face[i] = f;
     } else if (params.stage == 4) {
         // Separate dispatch so every face velocity is final before the
