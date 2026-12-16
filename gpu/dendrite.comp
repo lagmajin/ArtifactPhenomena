@@ -45,7 +45,8 @@ void main() {
         float aniso = solid > 0 ? 1 + .55 * cos(4 * atan(ny, nx)) : 1;
         float tip = clamp((2. - float(solid)) / 2., -.5, 1.);
         float eq = T <= Tm - band ? 0. : T >= Tm + band ? 1. : (T - (Tm - band)) / (2 * band);
-        float rate = .05 * aniso * (.55 + .9 * tip) * (.6 + .8 * g);
+        // Solidifying interfaces keep growing more readily.
+        float rate = .05 * aniso * (.55 + .9 * tip) * (.6 + .8 * g) * (1. + .5 * phi);
         float d = clamp(eq - phi, -rate, rate);
         phi += d;
         T -= latent * d;

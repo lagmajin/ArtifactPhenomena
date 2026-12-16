@@ -405,7 +405,9 @@ class Simulation {
                         float tip=std::clamp((2.f-solid)/2.f,-.5f,1.f);
                         float eq=T<=Tm-half ? 0.f : T>=Tm+half ? 1.f :
                                  (T-(Tm-half))/(2*half);
-                        float rate=.05f*aniso*(.55f+.9f*tip)*(.6f+.8f*grain[i]);
+                        // Solidifying interfaces keep growing more readily.
+                        float rate=.05f*aniso*(.55f+.9f*tip)*(.6f+.8f*grain[i])
+                                   *(1.f+.5f*phi);
                         float d=std::clamp(eq-phi,-rate,rate);
                         phi+=d;
                         T-=latent*d;
