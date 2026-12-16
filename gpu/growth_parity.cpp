@@ -284,6 +284,10 @@ int main(int argc,char** argv){
             a=std::clamp(age*6.f,0.f,1.f);
             float fresh=std::exp(-std::max(0.f,age)*1.6f);
             a*=.7f+.3f*d;
+            int cl=std::clamp(i-1,0,W*H-1), cr=std::clamp(i+1,0,W*H-1);
+            int cu=std::clamp(i-W,0,W*H-1), cd=std::clamp(i+W,0,W*H-1);
+            float slope=std::abs(arrival[cr]-arrival[cl])+std::abs(arrival[cd]-arrival[cu]);
+            a=std::min(1.f,a*(.85f+.45f*std::min(1.f,slope*2.f)));
         }
         sumGpu+=a;
         sumCpu+=ref[i].a;

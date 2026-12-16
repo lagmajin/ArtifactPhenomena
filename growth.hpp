@@ -248,6 +248,11 @@ public:
                 return RGBA{.18f*a*d,.10f*a*d,.065f*a*d,a};
             float fresh=std::exp(-std::max(0.f,age)*1.6f);
             a*=.7f+.3f*d;
+            // A steep front is strongly stressed, so its oxide reads brighter.
+            int cl=std::clamp(i-1,0,W*H-1), cr=std::clamp(i+1,0,W*H-1);
+            int cu=std::clamp(i-W,0,W*H-1), cd=std::clamp(i+W,0,W*H-1);
+            float slope=std::abs(arrival[cr]-arrival[cl])+std::abs(arrival[cd]-arrival[cu]);
+            a=std::min(1.f,a*(.85f+.45f*std::min(1.f,slope*2.f)));
             return RGBA{a*(.25f+.38f*fresh+.34f*d),a*(.065f+.24f*fresh+.13f*d),.055f*a,a};
         };
         auto mix=[](RGBA a,RGBA b,float u){
