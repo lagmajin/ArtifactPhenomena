@@ -281,7 +281,10 @@ class Simulation {
                     float phi=p.u;
                     // A small condensation bias keeps the compact from
                     // evaporating while the pores still fill.
-                    float drive=phi*(phi-.5f)*(phi-1.f)-.12f*phi*(1.f-phi);
+                    // The interface energy varies with the medium, so pores
+                    // grow at different rates across the compact.
+                    float drive=phi*(phi-.5f)*(phi-1.f)*(.6f+.8f*grain[i])
+                                -.12f*phi*(1.f-phi);
                     p.u=std::clamp(phi+.15f*(.5f*du-drive),0.f,1.f);
                     p.v=0;
                     break;

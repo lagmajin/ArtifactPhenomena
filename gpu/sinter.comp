@@ -26,6 +26,8 @@ void main() {
     float phi = c.x;
     // A small condensation bias keeps the compact from evaporating while
     // the pores still fill.
-    float drive = phi * (phi - .5) * (phi - 1.) - .12 * phi * (1. - phi);
+    // The interface energy varies with the medium.
+    float drive = phi * (phi - .5) * (phi - 1.) * (.6 + .8 * gr.grain[i])
+                - .12 * phi * (1. - phi);
     dst.cells[i] = vec2(clamp(phi + .15 * (.5 * du - drive), 0., 1.), 0.);
 }
