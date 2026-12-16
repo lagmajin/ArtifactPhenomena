@@ -8,7 +8,7 @@
 
 namespace artifact {
 enum class Effect { Crystal, Reaction, Ink, Phase, Mycelium, Peel, Magnet, Cavitation,
-                    Leidenfrost, Sintering };
+                    Leidenfrost, Sintering, Granular };
 struct RGBA { float r,g,b,a; };
 struct Config {
     Effect effect;
@@ -265,6 +265,25 @@ class Simulation {
                     p.v=0;
                     break;
                 }
+                case Effect::Granular: {
+                    // u counts large grains, v the fine matrix. Under shaking
+                    // fines percolate down through the voids and the large
+                    // grains they leave behind are squeezed upward: the
+                    // Brazil-nut effect. A little mixing keeps the bed fluid.
+                    int down=y+1<h ? i+w : i;
+                    int above=y ? i-w : i;
+                    float voidSelf=std::max(0.f,1.f-p.u-p.v);
+                    float voidBelow=y+1<h ? std::max(0.f,1.f-state[down].u-state[down].v) : 0.f;
+                    float voidAbove=y ? std::max(0.f,1.f-state[above].u-state[above].v) : 0.f;
+                    float fineDown=.25f*std::min(p.v,voidBelow);
+                    float fineIn=.25f*std::min(state[above].v,voidSelf);
+                    float riseUp=y+1<h ? .8f*std::min({fineDown,state[down].u,voidSelf}) : 0.f;
+                    float riseIn=y ? .8f*std::min({.25f*std::min(state[above].v,voidSelf),
+                                                  p.u,voidAbove}) : 0.f;
+                    p.u=std::clamp(p.u+riseUp-riseIn+.04f*du,0.f,1.f);
+                    p.v=std::clamp(p.v-fineDown+fineIn+.04f*dv,0.f,1.f);
+                    break;
+                }
                 }
                 next[i]=p;
             }
@@ -337,6 +356,9 @@ public:
             } else if(c.effect==Effect::Leidenfrost){
                 // A droplet on a dry hot plate: the film builds from zero.
                 initial[i]={0,a};
+            } else if(c.effect==Effect::Granular){
+                // Large grains in a loosely packed fine bed.
+                initial[i]={a,.6f*(1-a)};
             } else if(c.effect==Effect::Sintering){
                 // Porous powder compact: solid disc with a pore lattice.
                 float solid=a;
@@ -381,6 +403,7 @@ public:
                 if(c.effect==Effect::Peel) v=std::clamp(v*(.82f+.18f*state[i].u),0.f,1.f);
                 if(c.effect==Effect::Magnet) v=std::clamp(state[i].u*1.4f,0.f,1.f);
                 if(c.effect==Effect::Sintering) v=std::clamp(state[i].u,0.f,1.f);
+                if(c.effect==Effect::Granular) v=std::clamp(state[i].u,0.f,1.f);
                 if(c.effect==Effect::Leidenfrost)
                     v=std::clamp(v+.60f*state[i].u*(1.f-v),0.f,1.f);
                 float cold=0;
