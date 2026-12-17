@@ -135,7 +135,43 @@ int main(){
     }
     assert(litGrown>litEarly);
     assert(reachGrown>reachEarly+20);
-    std::cout<<"liesegang: "<<litGrown<<" lit, reach "<<reachGrown<<std::endl;
+    // At the same frame number, a higher fps means less elapsed time.
+    Liesegang slowRings{320,180,42,60};
+    auto slowFrame=slowRings.render(90);
+    float slowReach=0;
+    for(size_t i=0;i<slowFrame.size();++i){
+        if(slowFrame[i].a>.02f){
+            float dx=float(int(i)%320)-160.f, dy=float(int(i)/320)-90.f;
+            slowReach=std::max(slowReach,std::sqrt(dx*dx+dy*dy));
+        }
+    }
+    assert(slowReach<reachGrown-20);
+    // The spacing law: a wider spacing packs fewer bands into the same front.
+    auto bands=[](float spacing){
+        Liesegang model{320,180,42,30};
+        model.spacing=spacing;
+        model.secondary=0;
+        auto pixels=model.render(90);
+        std::vector<float> sum(90,0.f);
+        std::vector<int> count(90,0);
+        for(int y=0;y<180;++y) for(int x=0;x<320;++x){
+            float dx=float(x)+.5f-160.f, dy=float(y)+.5f-90.f;
+            int r=int(std::sqrt(dx*dx+dy*dy));
+            if(r<90){ sum[r]+=pixels[size_t(y)*320+x].a; ++count[r]; }
+        }
+        int peaks=0;
+        for(int r=2;r<88;++r){
+            float v=count[r]?sum[r]/count[r]:0;
+            float before=count[r-1]?sum[r-1]/count[r-1]:0;
+            float after=count[r+1]?sum[r+1]/count[r+1]:0;
+            if(v>.02f && v>before && v>=after) ++peaks;
+        }
+        return peaks;
+    };
+    int denseBands=bands(.09f), sparseBands=bands(.2f);
+    std::cout<<"liesegang: "<<litGrown<<" lit, reach "<<reachGrown
+             <<", slow reach "<<slowReach<<", bands "<<denseBands<<"/"<<sparseBands<<std::endl;
+    assert(sparseBands<denseBands);
     for(auto effect:{Effect::Crystal,Effect::Reaction,Effect::Ink,Effect::Phase,
                      Effect::Mycelium,Effect::Peel,Effect::Magnet,
                      Effect::Cavitation,Effect::Leidenfrost,Effect::Sintering,
