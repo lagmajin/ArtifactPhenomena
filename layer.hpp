@@ -9,6 +9,7 @@
 #include "leidenfrost3d.hpp"
 #include "cavitation3d.hpp"
 #include "granular3d.hpp"
+#include "peel3d.hpp"
 #include <optional>
 #include <string_view>
 
@@ -21,12 +22,12 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d","peel3d"
 };
 enum class Alpha { Premultiplied, Straight };
 
 class Layer {
-    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D };
+    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D, Peel3D };
     Model model;
     const LayerSettings c;
     std::optional<Simulation> grid;
@@ -79,6 +80,7 @@ public:
         else if(name=="leidenfrost3d") model=Model::Leidenfrost3D;
         else if(name=="cavitation3d") model=Model::Cavitation3D;
         else if(name=="granular3d") model=Model::Granular3D;
+        else if(name=="peel3d") model=Model::Peel3D;
         else throw std::invalid_argument("unknown effect");
     }
 
@@ -97,6 +99,7 @@ public:
         case Model::Leidenfrost3D: return Leidenfrost3D{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::Cavitation3D: return Cavitation3D{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::Granular3D: return Granular3D{c.width,c.height,c.seed,float(c.fps)}.render(frame);
+        case Model::Peel3D: return Peel3D{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         }
         throw std::logic_error("invalid layer model");
     }
