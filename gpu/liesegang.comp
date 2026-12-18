@@ -1,0 +1,120 @@
+#version 450
+// Liesegang precipitation rings, mirroring Liesegang::render() in
+// liesegang.hpp. Every pixel is independent. The CPU stays the reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) writeonly buffer Out { vec4 pixels[]; } outPixels;
+
+layout(push_constant) uniform Params {
+    ivec2 size;
+    float fps;
+    int frame;
+    float spacing;
+    float speed;
+    float drop;
+    float decay;
+    float wobble;
+    float secondary;
+    uint seed;
+} params;
+
+uint hash(uint x){
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+float random(uint x){ return float(hash(x)) / 4294967296.0; }
+float smth(float t){ t = clamp(t, 0.0, 1.0); return t*t*(3.0-2.0*t); }
+
+// Lattice hash and smooth value noise in [-1,1], matching Liesegang::noise.
+float lat(int i, int j, uint s){
+    return random(uint(i)*0x9e3779b1u ^ uint(j)*0x85ebca6bu ^ s*0xc2b2ae35u);
+}
+float noise(float x, float y, uint s){
+    int ix = int(floor(x));
+    int iy = int(floor(y));
+    float fx = x - float(ix);
+    float fy = y - float(iy);
+    float u = smth(fx);
+    float v = smth(fy);
+    float a = lat(ix, iy, s);
+    float b = lat(ix+1, iy, s);
+    float c = lat(ix, iy+1, s);
+    float d = lat(ix+1, iy+1, s);
+    float top = a + (b-a)*u;
+    float bot = c + (d-c)*u;
+    return 2.0*((1.0-v)*top + v*bot) - 1.0;
+}
+
+void main(){
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+
+    float spacing = params.spacing;
+    float speed = params.speed;
+    float drop = params.drop;
+    float decay = params.decay;
+    float wobble = params.wobble;
+    float secondary = params.secondary;
+    uint seed = params.seed;
+
+    float seconds = float(params.frame) / max(params.fps, 1.0);
+    float side = float(min(w, h));
+    float r0 = max(1.0, drop * side);
+    float front = sqrt(r0*r0 + 4.0*speed*side*side*seconds);
+    float logSpacing = log(1.0 + spacing);
+    float outer = log(max(front, r0) / r0) / logSpacing;
+    float cx = 0.5*float(w), cy = 0.5*float(h);
+
+    float dx = float(p.x) + 0.5 - cx;
+    float dy = float(p.y) + 0.5 - cy;
+    float r = sqrt(dx*dx + dy*dy);
+    float nx = dx / side, ny = dy / side;
+
+    float warp = 0.6*noise(nx*5.0+11.0, ny*5.0-4.0, seed)
+               + 0.4*noise(nx*13.0-7.0, ny*13.0+3.0, seed+1u);
+    float re = r * (1.0 + wobble*warp);
+
+    float intensity = 0.0;
+    float tone = 0.5;
+    if (re > r0) {
+        float n = log(re / r0) / logSpacing;
+        float band = floor(n);
+        float f = n - band;
+        float phase = 6.2831853 * random(uint(band)*747796405u + seed);
+        float c = r > 0.0 ? dx / r : 1.0;
+        float s = r > 0.0 ? dy / r : 0.0;
+        float cos3 = 4.0*c*c*c - 3.0*c;
+        float sin3 = 3.0*s - 4.0*s*s*s;
+        float lobe = cos3*cos(phase) + sin3*sin(phase);
+        float offset = 0.18*wobble*lobe;
+        float d = min(f, 1.0-f) - offset;
+        float sigma = 0.16;
+        float age = smth((outer - n) * 2.5);
+        float width = sigma * (1.25 - 0.25*age);
+        float q = abs(d) / width;
+        float profile = exp(-q*q*q*q);
+        float ds = f - 0.5;
+        float sub = secondary * exp(-(ds*ds)/(2.0*0.05*0.05))
+                  * smth((outer - n - 0.5) * 2.0);
+        float falloff = exp(-re / (side*decay));
+        float mottle = (noise(nx*26.0, ny*26.0, seed+2u) + 1.0) * 0.5;
+        float patchAmt = smth(mottle*1.6 - 0.45);
+        float angular = 0.75 + 0.25*lobe;
+        tone = random(uint(band)*2246822519u + seed + 5u);
+        intensity = max(profile, sub) * age * falloff * patchAmt * angular;
+    }
+
+    float core = exp(-(r*r) / (r0*r0*1.7));
+    float edge = exp(-((r-front)*(r-front)) / (2.0*9.0*side*0.01)) * 0.12;
+    float a = clamp(0.85*intensity + core + edge, 0.0, 1.0);
+    float warm = clamp(intensity + core, 0.0, 1.0);
+    float red = a*(0.58 + 0.42*warm);
+    float green = a*(0.30 + 0.46*warm)*(0.85 + 0.30*tone);
+    float blue = a*(0.12 + 0.30*warm);
+    outPixels.pixels[p.y*w+p.x] = vec4(red, green, blue, a);
+}

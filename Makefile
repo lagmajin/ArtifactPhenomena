@@ -24,7 +24,7 @@ check-movies: all
 	bash test_movies.sh
 
 # Needs a Vulkan compute device and glslangValidator; not part of check.
-gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv gpu/cavitation.spv gpu/leidenfrost.spv gpu/sinter.spv gpu/granular.spv gpu/paper.spv gpu/electromigration.spv gpu/dendrite.spv gpu/buckling.spv gpu/reaction.spv gpu/spiral.spv gpu/sandpile.spv gpu/surface.spv build/surface_parity gpu/rust.spv gpu/cracks.spv build/growth_parity gpu/film.spv build/film_parity gpu/coffee.spv build/coffee_parity gpu/coil.spv build/coil_parity gpu/arc.spv build/arc_parity
+gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv gpu/cavitation.spv gpu/leidenfrost.spv gpu/sinter.spv gpu/granular.spv gpu/paper.spv gpu/electromigration.spv gpu/dendrite.spv gpu/buckling.spv gpu/reaction.spv gpu/spiral.spv gpu/sandpile.spv gpu/surface.spv build/surface_parity gpu/rust.spv gpu/cracks.spv build/growth_parity gpu/film.spv build/film_parity gpu/liesegang.spv build/liesegang_parity gpu/coffee.spv build/coffee_parity gpu/coil.spv build/coil_parity gpu/arc.spv build/arc_parity
 	./build/gpu_parity crystal gpu/crystal.spv
 	./build/gpu_parity ink gpu/ink.spv
 	./build/gpu_parity phase gpu/phase.spv
@@ -46,6 +46,7 @@ gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycel
 	./build/growth_parity gpu/rust.spv
 	./build/growth_parity gpu/cracks.spv 1500 cracks
 	./build/film_parity gpu/film.spv
+	./build/liesegang_parity gpu/liesegang.spv
 	./build/coffee_parity gpu/coffee.spv
 	./build/coil_parity gpu/coil.spv
 	./build/arc_parity gpu/arc.spv
@@ -58,6 +59,9 @@ build/growth_parity: gpu/growth_parity.cpp gpu/rust.comp gpu/cracks.comp growth.
 build/film_parity: gpu/film_parity.cpp gpu/film.comp film.hpp phenomena.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/film_parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
+build/liesegang_parity: gpu/liesegang_parity.cpp gpu/liesegang.comp liesegang.hpp phenomena.hpp
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/liesegang_parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
 build/coffee_parity: gpu/coffee_parity.cpp gpu/coffee.comp coffee.hpp phenomena.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/coffee_parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
