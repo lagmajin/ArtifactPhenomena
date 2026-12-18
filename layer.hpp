@@ -5,6 +5,7 @@
 #include "film.hpp"
 #include "growth.hpp"
 #include "liesegang.hpp"
+#include "ferro3d.hpp"
 #include <optional>
 #include <string_view>
 
@@ -17,12 +18,12 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d"
 };
 enum class Alpha { Premultiplied, Straight };
 
 class Layer {
-    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang };
+    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D };
     Model model;
     const LayerSettings c;
     std::optional<Simulation> grid;
@@ -71,6 +72,7 @@ public:
         else if(name=="coil") model=Model::Coil;
         else if(name=="coffee") model=Model::Coffee;
         else if(name=="liesegang") model=Model::Liesegang;
+        else if(name=="ferro3d") model=Model::Ferro3D;
         else throw std::invalid_argument("unknown effect");
     }
 
@@ -85,6 +87,7 @@ public:
         case Model::Coil: return Coil{}.render(c.width,c.height,seconds);
         case Model::Coffee: return Coffee{}.render(c.width,c.height,seconds);
         case Model::Liesegang: return Liesegang{c.width,c.height,c.seed,float(c.fps)}.render(frame);
+        case Model::Ferro3D: return Ferro3D{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         }
         throw std::logic_error("invalid layer model");
     }
