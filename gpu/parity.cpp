@@ -32,6 +32,7 @@ int main(int argc,char** argv){
     bool buckling=argc>1 && std::strcmp(argv[1],"buckling")==0;
     bool reaction=argc>1 && std::strcmp(argv[1],"reaction")==0;
     bool spiral=argc>1 && std::strcmp(argv[1],"spiral")==0;
+    bool sandpile=argc>1 && std::strcmp(argv[1],"sandpile")==0;
     const char* spirvPath=argc>2 ? argv[2] :
         (ink ? "gpu/ink.spv" : phase ? "gpu/phase.spv" :
          mycelium ? "gpu/mycelium.spv" : peel ? "gpu/peel.spv" :
@@ -40,7 +41,8 @@ int main(int argc,char** argv){
          granular ? "gpu/granular.spv" : paper ? "gpu/paper.spv" :
          em ? "gpu/electromigration.spv" : dendrite ? "gpu/dendrite.spv" :
          buckling ? "gpu/buckling.spv" : reaction ? "gpu/reaction.spv" :
-         spiral ? "gpu/spiral.spv" : "gpu/crystal.spv");
+         spiral ? "gpu/spiral.spv" :
+         sandpile ? "gpu/sandpile.spv" : "gpu/crystal.spv");
     constexpr int w=128,h=96,seed=42;
     const int steps=argc>3 ? std::atoi(argv[3]) : 12;
     // Mirror the CPU initial state and grain (crystal seed is one pixel).
@@ -62,7 +64,7 @@ int main(int argc,char** argv){
                          paper ? std::clamp(std::min(w,h)/6,6,160) : em ? 9 :
                          dendrite ? 2 :
                          buckling ? std::clamp(std::min(w,h)/5,6,180) :
-                         (reaction || spiral) ? 9 : 0;
+                         (reaction || spiral || sandpile) ? 9 : 0;
     for(int i=0;i<w*h;++i){
         int x=i%w,y=i/w;
         if(phase || dendrite){
@@ -123,7 +125,7 @@ int main(int argc,char** argv){
         }
         else init[i]=ink ? Cell{0,a} : mycelium ? Cell{1,a} :
                         peel ? Cell{0,a} : magnet ? Cell{a,0} :
-                        spiral ? Cell{a,0} : Cell{1-a,a};
+                        (spiral || sandpile) ? Cell{a,0} : Cell{1-a,a};
     }
     // CPU reference: one step per frame so any step count can be compared.
     Simulation cpu({ink ? Effect::Ink : phase ? Effect::Phase :
@@ -138,7 +140,8 @@ int main(int argc,char** argv){
                     dendrite ? Effect::Dendrite :
                     buckling ? Effect::Buckling :
                     reaction ? Effect::Reaction :
-                    spiral ? Effect::Spiral : Effect::Crystal,
+                    spiral ? Effect::Spiral :
+                    sandpile ? Effect::Sandpile : Effect::Crystal,
                     w,h,seed,1});
     auto ref=cpu.render(steps);
 
@@ -347,6 +350,7 @@ int main(int argc,char** argv){
         if(mycelium) shaded=std::min(1.f,shaded*1.35f);
         if(reaction) shaded=std::clamp(shaded*2.6f,0.f,1.f);
         if(spiral) shaded=std::clamp(gpu[i].u,0.f,1.f);
+        if(sandpile) shaded=std::clamp(gpu[i].u,0.f,1.f);
         if(peel) shaded=std::clamp(shaded*(.82f+.18f*gpu[i].u),0.f,1.f);
         if(magnet) shaded=std::clamp(gpu[i].u*1.4f,0.f,1.f);
         if(leidenfrost)
@@ -380,7 +384,8 @@ int main(int argc,char** argv){
                 sinter ? "sinter" : granular ? "granular" :
                 paper ? "paper" : em ? "electromigration" :
                 dendrite ? "dendrite" : buckling ? "buckling" :
-                reaction ? "reaction" : spiral ? "spiral" : "crystal",
+                reaction ? "reaction" : spiral ? "spiral" :
+                sandpile ? "sandpile" : "crystal",
                 w,h,steps,worst,tolerance,mismatched);
     vkUnmapMemory(device,resultMem);
     vkDestroyFence(device,fence,nullptr);

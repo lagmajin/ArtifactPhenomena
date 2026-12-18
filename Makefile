@@ -24,7 +24,7 @@ check-movies: all
 	bash test_movies.sh
 
 # Needs a Vulkan compute device and glslangValidator; not part of check.
-gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv gpu/cavitation.spv gpu/leidenfrost.spv gpu/sinter.spv gpu/granular.spv gpu/paper.spv gpu/electromigration.spv gpu/dendrite.spv gpu/buckling.spv gpu/reaction.spv gpu/spiral.spv gpu/surface.spv build/surface_parity gpu/rust.spv gpu/cracks.spv build/growth_parity gpu/film.spv build/film_parity gpu/coffee.spv build/coffee_parity gpu/coil.spv build/coil_parity gpu/arc.spv build/arc_parity
+gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv gpu/cavitation.spv gpu/leidenfrost.spv gpu/sinter.spv gpu/granular.spv gpu/paper.spv gpu/electromigration.spv gpu/dendrite.spv gpu/buckling.spv gpu/reaction.spv gpu/spiral.spv gpu/sandpile.spv gpu/surface.spv build/surface_parity gpu/rust.spv gpu/cracks.spv build/growth_parity gpu/film.spv build/film_parity gpu/coffee.spv build/coffee_parity gpu/coil.spv build/coil_parity gpu/arc.spv build/arc_parity
 	./build/gpu_parity crystal gpu/crystal.spv
 	./build/gpu_parity ink gpu/ink.spv
 	./build/gpu_parity phase gpu/phase.spv
@@ -41,6 +41,7 @@ gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycel
 	./build/gpu_parity buckling gpu/buckling.spv
 	./build/gpu_parity reaction gpu/reaction.spv
 	./build/gpu_parity spiral gpu/spiral.spv
+	./build/gpu_parity sandpile gpu/sandpile.spv
 	./build/surface_parity gpu/surface.spv
 	./build/growth_parity gpu/rust.spv
 	./build/growth_parity gpu/cracks.spv 1500 cracks
