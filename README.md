@@ -38,6 +38,7 @@
 |ferro3d|磁場で立てた液面高さ場の斜め3D投影|磁性流体の立体風表示。`magnet` とは別の time-direct モデルで、双極子磁場と六角スパイクを法線陰影・奥行き圧縮・霧で描く。物理は2D 高さ場で3D ボリューム・メッシュ求解ではなく、磁場と自由表面の厳密連成・泡の合体は未計算|
 |leidenfrost3d|蒸気膜と球冠液滴の斜め3D投影|ライデンフロスト液滴の立体風表示。`leidenfrost` とは別の time-direct モデルで、漂う液滴・薄い蒸気膜の輪・丸いドームを法線陰影・奥行き圧縮・霧で描く。物理は2D 高さ場の簡易演出で3D ボリューム・浮力・蒸気流の求解ではなく、液滴変形・浮遊オフセット・投影影は省略|
 |cavitation3d|定在波音響場の蒸気空洞を斜め3D投影|キャビテーションの立体風表示。`cavitation` とは別の time-direct モデルで、音響駆動位相に同期した複数の腹の膨張・収縮と蒸気の輪を法線陰影・奥行き圧縮・霧で描く。圧力に応じた気泡半径の履歴・Rayleigh-Plesset・個別核生成・崩壊圧力波・3D 求解は省略|
+|granular3d|揺れる粒状体の偏析を斜め3D投影|ブラジルナッツ効果の立体風表示。`granular` とは別の time-direct モデルで、細粒の空隙充填・大粒子の浮上傾向を揺れ位相・value noise・球冠の連続高さ場として描く。DEM の個別粒子・衝突・摩擦・履歴移流は求解しない簡易演出|
 
 ## 実行
 
@@ -64,7 +65,7 @@ std::vector<artifact::RGBA> host(2048 * 1080);
 layer.renderInto(12, host.data(), host.size(), 2048, artifact::Alpha::Straight);
 ```
 
-`artifact::effects` で28種類の識別名を列挙できます。設定は幅、高さ、fps、乱数シード、1フレームの計算回数です。シードと計算回数は対応するモデルだけが使います。FPS は秒数から計算する10種類に適用されます。格子モデルで再生速度を揃えるには fps を倍にする際に計算回数を半分にします。
+`artifact::effects` で29種類の識別名を列挙できます。設定は幅、高さ、fps、乱数シード、1フレームの計算回数です。シードと計算回数は対応するモデルだけが使います。FPS は秒数から計算する11種類に適用されます。格子モデルで再生速度を揃えるには fps を倍にする際に計算回数を半分にします。
 
 `renderInto` の容量と行幅の単位は RGBA 画素です。内部で1枚分の出力を確保してからコピーします。フレーム0から始まり、逆方向のシークでは格子計算をやり直します。並列に複数時刻を評価するときは時刻ごとに独立したインスタンスを用意します。個別のパラメーター調整には以下のモデル別 API が使えます。
 
@@ -144,7 +145,7 @@ auto layer = rings.render(120);
 
 ```bash
 make check
-make check-movies  # 28種類のMP4とMOV、9分割の一覧を一時生成して検証
+make check-movies  # 29種類のMP4とMOV、9分割の一覧を一時生成して検証
 bash movie.sh surface 1920 1080 300 60
 python3 check_alpha.py surface 1920 1080 300 60
 ```
@@ -152,17 +153,17 @@ python3 check_alpha.py surface 1920 1080 300 60
 - `build/movies/` に各 960×540、30 fps、150 フレームの MP4 と MOV ができます。overview.mp4 は 1920×1080 の一覧で、結晶とインクは中央を拡大します。
 - MP4 は背景色を合成した確認用です。MOV は QuickTime Animation のストレート RGBA8 です。ホストではアルファをストレートに指定してください。float 精度を保持する場合は C++ API を直接使います。
 - `bash movie.sh 種類 幅 高さ フレーム数 fps 開始フレーム [マスク]`。動画用には偶数の幅・高さを指定します。出力済みファイルは上書きしません。再実行時は既存の出力を別の場所に移してください。
-- `./build/render film 0 150 960 540 30` は標準出力に PAM を連続して書きます。単一フレームの形式も利用できます。前記の格子計算18種類（crystal、ink、reaction、surface、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、spiral、sandpile）では1フレームにつき4ステップ進み、fps を上げると再生時の進行も速くなります。ほかの10種類はフレーム番号を fps で割った秒数で進みます。
+- `./build/render film 0 150 960 540 30` は標準出力に PAM を連続して書きます。単一フレームの形式も利用できます。前記の格子計算18種類（crystal、ink、reaction、surface、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、spiral、sandpile）では1フレームにつき4ステップ進み、fps を上げると再生時の進行も速くなります。ほかの11種類はフレーム番号を fps で割った秒数で進みます。
 - `bash master.sh crystal 1200 60` は 4K の背景付き MP4 を build/masters に出力します。reaction、film、surface にも対応します。格子計算は解像度に応じて画角が変わります。
-- 生成動画は Git 管理外です。verify_movies.py は既定の28本を全フレーム復号し、解像度・fps・枚数・縮小画像の変化を調べます。MOV ではアルファ平面を検査します。
+- 生成動画は Git 管理外です。verify_movies.py は既定の29本を全フレーム復号し、解像度・fps・枚数・縮小画像の変化を調べます。MOV ではアルファ平面を検査します。
 
 ### 53秒の作品集を再生成
 
 `bash make_showcase.sh` はロゴと10種類を連結した 1920×1080、60 fps の動画を build/movies/showcase.mp4 に出力します。ImageMagick と DejaVu Sans の通常・太字フォントが必要です。出力先を変更する場合は第1引数に同じファイルシステム上の未使用の MP4 パスを指定します。フルHDの再レンダリングと検証には数分以上かかります。
 
 - `make check` は単体テストと CLI のマスク読込・連番・エラー処理を検証します。
-- `make stress` は28種類の各300フレームをフルHDで評価し、乗算済みRGBAの範囲とホストの行末を検証します。最終フレームは別のインスタンスで1スレッドの直接シークとも全画素を比較します。動画ファイルは作りません。
-- `make check-movies` は一時ディレクトリにだけ低解像度の動画を作ります。9分割一覧の対象は surface、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、spiral、sandpile、liesegang、ferro3d、leidenfrost3d、cavitation3d を除く9種類です。
+- `make stress` は29種類の各300フレームをフルHDで評価し、乗算済みRGBAの範囲とホストの行末を検証します。最終フレームは別のインスタンスで1スレッドの直接シークとも全画素を比較します。動画ファイルは作りません。
+- `make check-movies` は一時ディレクトリにだけ低解像度の動画を作ります。9分割一覧の対象は surface、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、spiral、sandpile、liesegang、ferro3d、leidenfrost3d、cavitation3d、granular3d を除く9種類です。
 - `check_alpha.py` は開始フレーム0の各MOVと同設定で映像を再計算し、両方をストレートRGBA8にそろえて全バイトの SHA-256 を比較します。
 
 生成物を整理するときは [AGENTS.md](AGENTS.md) を参照してください。テストと作品集の中間素材は専用ディレクトリに置き、終了時に自動削除します。個別の書き出しには必要な素材だけを指定してください。
