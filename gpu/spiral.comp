@@ -1,0 +1,35 @@
+#version 450
+// One step of the spiral-wave excitable medium (Barkley model), mirroring
+// Simulation::step() Effect::Spiral in phenomena.hpp. The CPU stays reference.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) readonly buffer State { vec2 cells[]; } src;
+layout(std430, binding=1) writeonly buffer Next { vec2 cells[]; } dst;
+layout(std430, binding=2) readonly buffer Grain { float grain[]; } gr;
+
+layout(push_constant) uniform Params { ivec2 size; } params;
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (p.x >= params.size.x || p.y >= params.size.y) return;
+    int w = params.size.x, h = params.size.y;
+    int i = p.y * w + p.x;
+    vec2 c = src.cells[i];
+    int l = i - (p.x > 0 ? 1 : 0);
+    int r = i + ((p.x + 1 < w) ? 1 : 0);
+    int up = p.y > 0 ? -w : 0;
+    int down = p.y + 1 < h ? w : 0;
+    int n[4] = int[4](l, r, i + up, i + down);
+    float du = 0.0;
+    float dv = 0.0;
+    for (int k = 0; k < 4; ++k) {
+        du += src.cells[n[k]].x - c.x;
+        dv += src.cells[n[k]].y - c.y;
+    }
+    float u = c.x;
+    float v = c.y;
+    float reaction = 20.0 * u * (1.0 - u) * (u - (v + 0.02) / 0.75);
+    u = clamp(u + 0.12 * du + 0.015 * reaction, 0.0, 1.0);
+    v = clamp(v + 0.015 * (u - v), 0.0, 1.0);
+    dst.cells[i] = vec2(u, v);
+}
