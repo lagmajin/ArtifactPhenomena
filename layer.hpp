@@ -23,6 +23,7 @@
 #include "leidenfrost_sim.hpp"
 #include "electromigration_sim.hpp"
 #include "magnet_dem.hpp"
+#include "dendrite_hist.hpp"
 #include <optional>
 #include <string_view>
 
@@ -35,12 +36,12 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d","peel3d","sinter3d","paper3d","dendrite3d","buckling3d","mycelium3d","electromigration3d","granulardem","bucklingmesh","peelsim","cavitationrp","leidenfrostsim","electromigrationsim","magnetdem"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d","peel3d","sinter3d","paper3d","dendrite3d","buckling3d","mycelium3d","electromigration3d","granulardem","bucklingmesh","peelsim","cavitationrp","leidenfrostsim","electromigrationsim","magnetdem","dendritehist"
 };
 enum class Alpha { Premultiplied, Straight };
 
 class Layer {
-    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D, Peel3D, Sinter3D, Paper3D, Dendrite3D, Buckling3D, Mycelium3D, Electromigration3D, GranularDEM, BucklingMesh, PeelSim, CavitationRP, LeidenfrostSim, ElectromigrationSim, MagnetDEM };
+    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D, Peel3D, Sinter3D, Paper3D, Dendrite3D, Buckling3D, Mycelium3D, Electromigration3D, GranularDEM, BucklingMesh, PeelSim, CavitationRP, LeidenfrostSim, ElectromigrationSim, MagnetDEM, DendriteHist };
     Model model;
     const LayerSettings c;
     std::optional<Simulation> grid;
@@ -107,6 +108,7 @@ public:
         else if(name=="leidenfrostsim") model=Model::LeidenfrostSim;
         else if(name=="electromigrationsim") model=Model::ElectromigrationSim;
         else if(name=="magnetdem") model=Model::MagnetDEM;
+        else if(name=="dendritehist") model=Model::DendriteHist;
         else throw std::invalid_argument("unknown effect");
     }
 
@@ -139,6 +141,7 @@ public:
         case Model::LeidenfrostSim: return LeidenfrostSim{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::ElectromigrationSim: return ElectromigrationSim{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::MagnetDEM: return MagnetDEM{c.width,c.height,c.seed,float(c.fps)}.render(frame);
+        case Model::DendriteHist: return DendriteHist{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         }
         throw std::logic_error("invalid layer model");
     }
