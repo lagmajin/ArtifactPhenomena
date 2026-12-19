@@ -1,6 +1,6 @@
 # 実装メモ：層別対応・深化状況・配線手順
 
-二重実装を避けるための記録。最終更新は `cavitationrp`（RP 半径履歴・崩壊/反発求解）まで。
+二重実装を避けるための記録。最終更新は `leidenfrostsim`（蒸気クッション浮上・変形求解）まで。
 網羅カタログは [README.md](README.md) の「実装済み」表、時系列は `git log`、各モデルの設計意図と省略した物理は各 `*.hpp` の先頭コメントを参照。
 
 ## 1. 層の境界（新規・深化の前に確認）
@@ -14,7 +14,7 @@
 
 新しい題材に入るときは、まず下の対応表で同じ現象の既存層を探し、(a) grid 連続場を強化するか、(b) 投影演出を足すか、(c) DEM/FEM/Ode 履歴などの別状態系として深化させるかを決める。**(b) が既にある現象にさらに投影を重ねても二重実装に近い**。深化は (c) の別求解層として、grid/投影とは別ファイル・別 Model で作る。
 
-## 2. 全40効果の対応表
+## 2. 全41効果の対応表
 
 parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`gpu_parity` または専用ホスト）。`投影✓` = 投影 time-direct 専用 parity ホストで合格。`—` = parity 未実施 / GPU 未対応。
 
@@ -60,6 +60,7 @@ parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`
 | bucklingmesh | D | メッシュ頂点の構造/曲げ距離拘束・圧縮 rest・床/密着を PBD 的に陽的積分 | —（CPU 専用） | paper/buckling の深化。grid 高さ場 PDE・投影とは別状態。厳密 FEM 行列・応力テンソル・塑性・剥離・真3D は未 |
 | peelsim | D | bonded/debond 状態・剥離 front 移流・カール高さを履歴積分 | —（CPU 専用） | peel の深化。grid 連続 PDE・peel3d 演出とは別状態。応力テンソル・FEM 曲げ・塑性・真3D は未 |
 | cavitationrp | D | R/Rdot・音響駆動・気体圧・粘性/表面張力・崩壊/反発パルスを ODE 履歴積分 | —（CPU 専用） | cavitation の深化。grid 過減衰・cavitation3d 演出とは別状態。厳密 SI RP・圧力波・核生成・3D は未 |
+| leidenfrostsim | D | 離散液滴の蒸気クッション浮上・ドリフト・扁平復元を履歴積分 | —（CPU 専用） | leidenfrost の深化。grid 連続膜圧・leidenfrost3d 演出とは別状態。浮力/蒸気流/連成3D/合体は未 |
 
 ## 3. 同じ現象の複数層（対応関係）
 
@@ -73,7 +74,7 @@ parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`
 - [ ] paper/buckling: FEM/三角形メッシュ・曲げエネルギー・塑性・応力テンソル。（簡易な質点-構造 PBD 求解は `bucklingmesh` で着手。厳密 FEM・応力・塑性は引き続き未）
 - [ ] peel: 応力テンソル再計算・FEM 曲げ・剥離 front の履歴移流。（front 移流・カールの簡易履歴求解は `peelsim` で着手。応力テンソル・厳密 FEM 曲げ・塑性は引き続き未）
 - [ ] cavitation: Rayleigh–Plesset の液体慣性・半径履歴・崩壊圧力波・核生成。（慣性・気体圧・崩壊/反発を含む正規化 RP 履歴は `cavitationrp` で着手。厳密 SI・圧力波・核生成・3D は引き続き未）
-- [ ] leidenfrost: 浮力・蒸気流・液滴変形の連成 / 3D。
+- [ ] leidenfrost: 浮力・蒸気流・液滴変形の連成 / 3D。（蒸気クッション浮上・変形の簡易離散求解は `leidenfrostsim` で着手。厳密な蒸気流・連成3D・合体は引き続き未）
 - [ ] sinter/dendrite: Allen–Cahn/Gibbs–Thomson/潜熱・結晶方位・粒界の履歴場、3D ボリューム。
 - [ ] electromigration: 応力テンソル・vacancy flux・熱・結晶粒界。
 - [ ] magnet/ferro: 厳密磁場と自由表面の連成。
