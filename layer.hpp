@@ -19,6 +19,7 @@
 #include "granular_dem.hpp"
 #include "buckling_mesh.hpp"
 #include "peel_sim.hpp"
+#include "cavitation_rp.hpp"
 #include <optional>
 #include <string_view>
 
@@ -31,12 +32,12 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d","peel3d","sinter3d","paper3d","dendrite3d","buckling3d","mycelium3d","electromigration3d","granulardem","bucklingmesh","peelsim"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d","peel3d","sinter3d","paper3d","dendrite3d","buckling3d","mycelium3d","electromigration3d","granulardem","bucklingmesh","peelsim","cavitationrp"
 };
 enum class Alpha { Premultiplied, Straight };
 
 class Layer {
-    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D, Peel3D, Sinter3D, Paper3D, Dendrite3D, Buckling3D, Mycelium3D, Electromigration3D, GranularDEM, BucklingMesh, PeelSim };
+    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D, Peel3D, Sinter3D, Paper3D, Dendrite3D, Buckling3D, Mycelium3D, Electromigration3D, GranularDEM, BucklingMesh, PeelSim, CavitationRP };
     Model model;
     const LayerSettings c;
     std::optional<Simulation> grid;
@@ -99,6 +100,7 @@ public:
         else if(name=="granulardem") model=Model::GranularDEM;
         else if(name=="bucklingmesh") model=Model::BucklingMesh;
         else if(name=="peelsim") model=Model::PeelSim;
+        else if(name=="cavitationrp") model=Model::CavitationRP;
         else throw std::invalid_argument("unknown effect");
     }
 
@@ -127,6 +129,7 @@ public:
         case Model::GranularDEM: return GranularDEM{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::BucklingMesh: return BucklingMesh{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::PeelSim: return PeelSim{c.width,c.height,c.seed,float(c.fps)}.render(frame);
+        case Model::CavitationRP: return CavitationRP{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         }
         throw std::logic_error("invalid layer model");
     }
