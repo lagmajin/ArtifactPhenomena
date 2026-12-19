@@ -54,6 +54,7 @@
 |electromigrationsim|電子風移流と void/hillock 集積を履歴求解|electromigration の深化側。材料密度の +x 移流・上流枯渇/下流堆積・核成長と応力集中を substep で積分する。grid の電位/flux 連続 PDE や electromigration3d の演出とは別状態。厳密な電位保存則・応力テンソル・熱・粒界・真の3D は未|
 |magnetdem|磁化軟質粒子の鎖/クラスタを DEM 的に積分|magnet/ferro の深化側。外部場応答・近傍双極子概形引力・軟接触・壁/減衰を離散粒子で解く。grid の連続磁気圧/高さ PDE や ferro3d の演出とは別状態。厳密な双極子テンソル・マクスウェル/自由表面連成・真の3D は未|
 |dendritehist|潜熱・異方性を含む φ/T 凝固履歴を小グリッド連成積分|dendrite/sinter の深化側。独立 φ/T 場・温度拡散・界面異方性・状態図緩和・潜熱フィードバックを frame 再計算する。grid の大規模 Simulation/GPU parity とは別 CPU 専用。厳密 Allen–Cahn/粒界・3D ボリューム・完全熱保存は未|
+|myceliumhist|栄養拡散と先端 focus 伸長・分岐を履歴積分|mycelium の深化側。小グリッド栄養/菌糸場・水平繊維拡散・先端のみ成長・分岐 focus・栄養消費を substep で解く。grid の大規模連続 Simulation や mycelium3d の演出とは別 CPU 専用。厳密な栄養保存則・分岐力学・3D ネットワークは未|
 
 ## 実行
 
@@ -80,7 +81,7 @@ std::vector<artifact::RGBA> host(2048 * 1080);
 layer.renderInto(12, host.data(), host.size(), 2048, artifact::Alpha::Straight);
 ```
 
-`artifact::effects` で44種類の識別名を列挙できます。設定は幅、高さ、fps、乱数シード、1フレームの計算回数です。シードと計算回数は対応するモデルだけが使います。FPS は秒数から計算する26種類に適用されます。格子モデルで再生速度を揃えるには fps を倍にする際に計算回数を半分にします。
+`artifact::effects` で45種類の識別名を列挙できます。設定は幅、高さ、fps、乱数シード、1フレームの計算回数です。シードと計算回数は対応するモデルだけが使います。FPS は秒数から計算する27種類に適用されます。格子モデルで再生速度を揃えるには fps を倍にする際に計算回数を半分にします。
 
 `renderInto` の容量と行幅の単位は RGBA 画素です。内部で1枚分の出力を確保してからコピーします。フレーム0から始まり、逆方向のシークでは格子計算をやり直します。並列に複数時刻を評価するときは時刻ごとに独立したインスタンスを用意します。個別のパラメーター調整には以下のモデル別 API が使えます。
 
@@ -159,7 +160,7 @@ auto layer = rings.render(120);
 
 ```bash
 make check
-make check-movies  # 44種類のMP4とMOV、9分割の一覧を一時生成して検証
+make check-movies  # 45種類のMP4とMOV、9分割の一覧を一時生成して検証
 bash movie.sh surface 1920 1080 300 60
 python3 check_alpha.py surface 1920 1080 300 60
 ```
@@ -167,17 +168,17 @@ python3 check_alpha.py surface 1920 1080 300 60
 - `build/movies/` に各 960×540、30 fps、150 フレームの MP4 と MOV ができます。overview.mp4 は 1920×1080 の一覧で、結晶とインクは中央を拡大します。
 - MP4 は背景色を合成した確認用です。MOV は QuickTime Animation のストレート RGBA8 です。ホストではアルファをストレートに指定してください。float 精度を保持する場合は C++ API を直接使います。
 - `bash movie.sh 種類 幅 高さ フレーム数 fps 開始フレーム [マスク]`。動画用には偶数の幅・高さを指定します。出力済みファイルは上書きしません。再実行時は既存の出力を別の場所に移してください。
-- `./build/render film 0 150 960 540 30` は標準出力に PAM を連続して書きます。単一フレームの形式も利用できます。前記の格子計算18種類（crystal、ink、reaction、surface、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、spiral、sandpile）では1フレームにつき4ステップ進み、fps を上げると再生時の進行も速くなります。ほかの26種類はフレーム番号を fps で割った秒数で進みます。
+- `./build/render film 0 150 960 540 30` は標準出力に PAM を連続して書きます。単一フレームの形式も利用できます。前記の格子計算18種類（crystal、ink、reaction、surface、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、spiral、sandpile）では1フレームにつき4ステップ進み、fps を上げると再生時の進行も速くなります。ほかの27種類はフレーム番号を fps で割った秒数で進みます。
 - `bash master.sh crystal 1200 60` は 4K の背景付き MP4 を build/masters に出力します。reaction、film、surface にも対応します。格子計算は解像度に応じて画角が変わります。
-- 生成動画は Git 管理外です。verify_movies.py は既定の44本を全フレーム復号し、解像度・fps・枚数・縮小画像の変化を調べます。MOV ではアルファ平面を検査します。
+- 生成動画は Git 管理外です。verify_movies.py は既定の45本を全フレーム復号し、解像度・fps・枚数・縮小画像の変化を調べます。MOV ではアルファ平面を検査します。
 
 ### 53秒の作品集を再生成
 
 `bash make_showcase.sh` はロゴと10種類を連結した 1920×1080、60 fps の動画を build/movies/showcase.mp4 に出力します。ImageMagick と DejaVu Sans の通常・太字フォントが必要です。出力先を変更する場合は第1引数に同じファイルシステム上の未使用の MP4 パスを指定します。フルHDの再レンダリングと検証には数分以上かかります。
 
 - `make check` は単体テストと CLI のマスク読込・連番・エラー処理を検証します。
-- `make stress` は44種類の各300フレームをフルHDで評価し、乗算済みRGBAの範囲とホストの行末を検証します。最終フレームは別のインスタンスで1スレッドの直接シークとも全画素を比較します。動画ファイルは作りません。
-- `make check-movies` は一時ディレクトリにだけ低解像度の動画を作ります。9分割一覧の対象は surface、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、spiral、sandpile、liesegang、ferro3d、leidenfrost3d、cavitation3d、granular3d、peel3d、sinter3d、paper3d、dendrite3d、buckling3d、mycelium3d、electromigration3d、granulardem、bucklingmesh、peelsim、cavitationrp、leidenfrostsim、electromigrationsim、magnetdem、dendritehist を除く9種類です。
+- `make stress` は45種類の各300フレームをフルHDで評価し、乗算済みRGBAの範囲とホストの行末を検証します。最終フレームは別のインスタンスで1スレッドの直接シークとも全画素を比較します。動画ファイルは作りません。
+- `make check-movies` は一時ディレクトリにだけ低解像度の動画を作ります。9分割一覧の対象は surface、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、spiral、sandpile、liesegang、ferro3d、leidenfrost3d、cavitation3d、granular3d、peel3d、sinter3d、paper3d、dendrite3d、buckling3d、mycelium3d、electromigration3d、granulardem、bucklingmesh、peelsim、cavitationrp、leidenfrostsim、electromigrationsim、magnetdem、dendritehist、myceliumhist を除く9種類です。
 - `check_alpha.py` は開始フレーム0の各MOVと同設定で映像を再計算し、両方をストレートRGBA8にそろえて全バイトの SHA-256 を比較します。
 
 生成物を整理するときは [AGENTS.md](AGENTS.md) を参照してください。テストと作品集の中間素材は専用ディレクトリに置き、終了時に自動削除します。個別の書き出しには必要な素材だけを指定してください。
