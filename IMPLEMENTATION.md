@@ -1,6 +1,6 @@
 # 実装メモ：層別対応・深化状況・配線手順
 
-二重実装を避けるための記録。最終更新は `electromigrationsim`（EM 移流・void/hillock 履歴求解）まで。
+二重実装を避けるための記録。最終更新は `magnetdem`（離散磁化応答 DEM）まで。
 網羅カタログは [README.md](README.md) の「実装済み」表、時系列は `git log`、各モデルの設計意図と省略した物理は各 `*.hpp` の先頭コメントを参照。
 
 ## 1. 層の境界（新規・深化の前に確認）
@@ -14,7 +14,7 @@
 
 新しい題材に入るときは、まず下の対応表で同じ現象の既存層を探し、(a) grid 連続場を強化するか、(b) 投影演出を足すか、(c) DEM/FEM/Ode 履歴などの別状態系として深化させるかを決める。**(b) が既にある現象にさらに投影を重ねても二重実装に近い**。深化は (c) の別求解層として、grid/投影とは別ファイル・別 Model で作る。
 
-## 2. 全42効果の対応表
+## 2. 全43効果の対応表
 
 parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`gpu_parity` または専用ホスト）。`投影✓` = 投影 time-direct 専用 parity ホストで合格。`—` = parity 未実施 / GPU 未対応。
 
@@ -62,6 +62,7 @@ parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`
 | cavitationrp | D | R/Rdot・音響駆動・気体圧・粘性/表面張力・崩壊/反発パルスを ODE 履歴積分 | —（CPU 専用） | cavitation の深化。grid 過減衰・cavitation3d 演出とは別状態。厳密 SI RP・圧力波・核生成・3D は未 |
 | leidenfrostsim | D | 離散液滴の蒸気クッション浮上・ドリフト・扁平復元を履歴積分 | —（CPU 専用） | leidenfrost の深化。grid 連続膜圧・leidenfrost3d 演出とは別状態。浮力/蒸気流/連成3D/合体は未 |
 | electromigrationsim | D | 材料 upwind 移流・void/hillock 集積・応力集中を履歴積分 | —（CPU 専用） | electromigration の深化。grid 電位/flux・3d 演出とは別状態。保存則/応力テンソル/熱/粒界/3D は未 |
+| magnetdem | D | 磁化軟質粒子の外部場応答・近傍鎖引力・軟接触を DEM 積分 | —（CPU 専用） | magnet/ferro の深化。grid 連続磁気圧・ferro3d 演出とは別状態。厳密双極子/連成/3D は未 |
 
 ## 3. 同じ現象の複数層（対応関係）
 
@@ -78,7 +79,7 @@ parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`
 - [ ] leidenfrost: 浮力・蒸気流・液滴変形の連成 / 3D。（蒸気クッション浮上・変形の簡易離散求解は `leidenfrostsim` で着手。厳密な蒸気流・連成3D・合体は引き続き未）
 - [ ] sinter/dendrite: Allen–Cahn/Gibbs–Thomson/潜熱・結晶方位・粒界の履歴場、3D ボリューム。
 - [ ] electromigration: 応力テンソル・vacancy flux・熱・結晶粒界。（電子風移流・void/hillock 集積・応力集中の簡易履歴は `electromigrationsim` で着手。厳密な保存則・応力テンソル・熱・粒界は引き続き未）
-- [ ] magnet/ferro: 厳密磁場と自由表面の連成。
+- [ ] magnet/ferro: 厳密磁場と自由表面の連成。（外部場応答・鎖/クラスタの簡易離散 DEM は `magnetdem` で着手。厳密双極子/マクスウェル・自由表面連成・3D は引き続き未）
 - [ ] 全般: 真の3Dボリューム / メッシュ求解。
 
 深化は新規状態系（粒子・ODE 履歴・FEM メッシュ・3D）として、grid/投影とは別ファイル・別 `Model` で作り、`render(frame)` の再計算でシーク可能性と Layer の一時オブジェクト方式を保つと既存配線に載せやすい（`granular_dem.hpp` が先例）。
