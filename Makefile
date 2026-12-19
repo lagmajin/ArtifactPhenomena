@@ -7,7 +7,7 @@ endif
 ifeq ($(OS),Windows_NT)
 LDLIBS = -ltbb12
 endif
-build/%: %.cpp phenomena.hpp film.hpp growth.hpp coil.hpp coffee.hpp mask.hpp surface.hpp layer.hpp liesegang.hpp ferro3d.hpp leidenfrost3d.hpp cavitation3d.hpp granular3d.hpp peel3d.hpp sinter3d.hpp paper3d.hpp dendrite3d.hpp buckling3d.hpp mycelium3d.hpp electromigration3d.hpp granular_dem.hpp buckling_mesh.hpp peel_sim.hpp cavitation_rp.hpp leidenfrost_sim.hpp
+build/%: %.cpp phenomena.hpp film.hpp growth.hpp coil.hpp coffee.hpp mask.hpp surface.hpp layer.hpp liesegang.hpp ferro3d.hpp leidenfrost3d.hpp cavitation3d.hpp granular3d.hpp peel3d.hpp sinter3d.hpp paper3d.hpp dendrite3d.hpp buckling3d.hpp mycelium3d.hpp electromigration3d.hpp granular_dem.hpp buckling_mesh.hpp peel_sim.hpp cavitation_rp.hpp leidenfrost_sim.hpp electromigration_sim.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $< -o $@ $(LDLIBS)
 .PHONY: all check
