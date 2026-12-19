@@ -24,7 +24,7 @@ check-movies: all
 	bash test_movies.sh
 
 # Needs a Vulkan compute device and glslangValidator; not part of check.
-gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv gpu/cavitation.spv gpu/leidenfrost.spv gpu/sinter.spv gpu/granular.spv gpu/paper.spv gpu/electromigration.spv gpu/dendrite.spv gpu/buckling.spv gpu/reaction.spv gpu/spiral.spv gpu/sandpile.spv gpu/surface.spv build/surface_parity gpu/rust.spv gpu/cracks.spv build/growth_parity gpu/film.spv build/film_parity gpu/liesegang.spv build/liesegang_parity gpu/buckling3d.spv build/buckling3d_parity gpu/mycelium3d.spv build/mycelium3d_parity gpu/coffee.spv build/coffee_parity gpu/coil.spv build/coil_parity gpu/arc.spv build/arc_parity
+gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycelium.spv gpu/peel.spv gpu/magnet.spv gpu/cavitation.spv gpu/leidenfrost.spv gpu/sinter.spv gpu/granular.spv gpu/paper.spv gpu/electromigration.spv gpu/dendrite.spv gpu/buckling.spv gpu/reaction.spv gpu/spiral.spv gpu/sandpile.spv gpu/surface.spv build/surface_parity gpu/rust.spv gpu/cracks.spv build/growth_parity gpu/film.spv build/film_parity gpu/liesegang.spv build/liesegang_parity gpu/buckling3d.spv build/buckling3d_parity gpu/mycelium3d.spv build/mycelium3d_parity gpu/electromigration3d.spv build/electromigration3d_parity gpu/coffee.spv build/coffee_parity gpu/coil.spv build/coil_parity gpu/arc.spv build/arc_parity
 	./build/gpu_parity crystal gpu/crystal.spv
 	./build/gpu_parity ink gpu/ink.spv
 	./build/gpu_parity phase gpu/phase.spv
@@ -49,6 +49,7 @@ gpu-parity: build/gpu_parity gpu/crystal.spv gpu/ink.spv gpu/phase.spv gpu/mycel
 	./build/liesegang_parity gpu/liesegang.spv
 	./build/buckling3d_parity gpu/buckling3d.spv
 	./build/mycelium3d_parity gpu/mycelium3d.spv
+	./build/electromigration3d_parity gpu/electromigration3d.spv
 	./build/coffee_parity gpu/coffee.spv
 	./build/coil_parity gpu/coil.spv
 	./build/arc_parity gpu/arc.spv
@@ -70,6 +71,9 @@ build/buckling3d_parity: gpu/buckling3d_parity.cpp gpu/buckling3d.comp buckling3
 build/mycelium3d_parity: gpu/mycelium3d_parity.cpp gpu/mycelium3d.comp mycelium3d.hpp phenomena.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/mycelium3d_parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
+build/electromigration3d_parity: gpu/electromigration3d_parity.cpp gpu/electromigration3d.comp electromigration3d.hpp phenomena.hpp
+	mkdir -p build
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/electromigration3d_parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
 build/coffee_parity: gpu/coffee_parity.cpp gpu/coffee.comp coffee.hpp phenomena.hpp
 	mkdir -p build
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -I. gpu/coffee_parity.cpp -o $@ -lvulkan-1 $(LDLIBS)
