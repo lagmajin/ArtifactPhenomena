@@ -1,6 +1,6 @@
 # 実装メモ：層別対応・深化状況・配線手順
 
-二重実装を避けるための記録。最終更新は `myceliumhist`（栄養/先端分岐履歴）まで。
+二重実装を避けるための記録。最終更新は `sinterhist`（焼結 φ 履歴）まで。
 網羅カタログは [README.md](README.md) の「実装済み」表、時系列は `git log`、各モデルの設計意図と省略した物理は各 `*.hpp` の先頭コメントを参照。
 
 ## 1. 層の境界（新規・深化の前に確認）
@@ -14,7 +14,7 @@
 
 新しい題材に入るときは、まず下の対応表で同じ現象の既存層を探し、(a) grid 連続場を強化するか、(b) 投影演出を足すか、(c) DEM/FEM/Ode 履歴などの別状態系として深化させるかを決める。**(b) が既にある現象にさらに投影を重ねても二重実装に近い**。深化は (c) の別求解層として、grid/投影とは別ファイル・別 Model で作る。
 
-## 2. 全45効果の対応表
+## 2. 全46効果の対応表
 
 parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`gpu_parity` または専用ホスト）。`投影✓` = 投影 time-direct 専用 parity ホストで合格。`—` = parity 未実施 / GPU 未対応。
 
@@ -65,6 +65,7 @@ parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`
 | magnetdem | D | 磁化軟質粒子の外部場応答・近傍鎖引力・軟接触を DEM 積分 | —（CPU 専用） | magnet/ferro の深化。grid 連続磁気圧・ferro3d 演出とは別状態。厳密双極子/連成/3D は未 |
 | dendritehist | D | 小グリッド φ/T 連成・温度拡散・異方性・潜熱を履歴積分 | —（CPU 専用） | dendrite/sinter の深化。grid 大規模場/GPU parity とは別状態。厳密 Allen–Cahn/粒界/3D/完全熱保存は未 |
 | myceliumhist | D | 栄養拡散・先端 focus 伸長/分岐・消費を履歴積分 | —（CPU 専用） | mycelium の深化。grid 連続場・mycelium3d 演出とは別状態。保存則/分岐力学/3D は未 |
+| sinterhist | D | 小グリッド φ 場の Allen–Cahn 的緩和・孔収縮・緻密化を履歴積分 | —（CPU 専用） | sinter の深化。grid 連続場・sinter3d 演出とは別状態。粒界/方位/3D/完全保存は未 |
 
 ## 3. 同じ現象の複数層（対応関係）
 
@@ -79,7 +80,7 @@ parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`
 - [ ] peel: 応力テンソル再計算・FEM 曲げ・剥離 front の履歴移流。（front 移流・カールの簡易履歴求解は `peelsim` で着手。応力テンソル・厳密 FEM 曲げ・塑性は引き続き未）
 - [ ] cavitation: Rayleigh–Plesset の液体慣性・半径履歴・崩壊圧力波・核生成。（慣性・気体圧・崩壊/反発を含む正規化 RP 履歴は `cavitationrp` で着手。厳密 SI・圧力波・核生成・3D は引き続き未）
 - [ ] leidenfrost: 浮力・蒸気流・液滴変形の連成 / 3D。（蒸気クッション浮上・変形の簡易離散求解は `leidenfrostsim` で着手。厳密な蒸気流・連成3D・合体は引き続き未）
-- [ ] sinter/dendrite: Allen–Cahn/Gibbs–Thomson/潜熱・結晶方位・粒界の履歴場、3D ボリューム。（φ/T・潜熱・異方性の簡易連成履歴は `dendritehist` で着手。厳密な Allen–Cahn/粒界・完全熱保存・3D は引き続き未）
+- [ ] sinter/dendrite: Allen–Cahn/Gibbs–Thomson/潜熱・結晶方位・粒界の履歴場、3D ボリューム。（凝固 φ/T・潜熱は `dendritehist`、焼結 φ 緩和・孔収縮は `sinterhist` で簡易履歴に着手。厳密な Allen–Cahn/粒界・完全熱/物質保存・3D は引き続き未）
 - [ ] electromigration: 応力テンソル・vacancy flux・熱・結晶粒界。（電子風移流・void/hillock 集積・応力集中の簡易履歴は `electromigrationsim` で着手。厳密な保存則・応力テンソル・熱・粒界は引き続き未）
 - [ ] magnet/ferro: 厳密磁場と自由表面の連成。（外部場応答・鎖/クラスタの簡易離散 DEM は `magnetdem` で着手。厳密双極子/マクスウェル・自由表面連成・3D は引き続き未）
 - [ ] 全般: 真の3Dボリューム / メッシュ求解。
