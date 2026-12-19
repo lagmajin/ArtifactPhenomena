@@ -15,6 +15,7 @@
 #include "paper3d.hpp"
 #include "buckling3d.hpp"
 #include "mycelium3d.hpp"
+#include "electromigration3d.hpp"
 #include <optional>
 #include <string_view>
 
@@ -27,12 +28,12 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d","peel3d","sinter3d","paper3d","dendrite3d","buckling3d","mycelium3d"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d","peel3d","sinter3d","paper3d","dendrite3d","buckling3d","mycelium3d","electromigration3d"
 };
 enum class Alpha { Premultiplied, Straight };
 
 class Layer {
-    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D, Peel3D, Sinter3D, Paper3D, Dendrite3D, Buckling3D, Mycelium3D };
+    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D, Peel3D, Sinter3D, Paper3D, Dendrite3D, Buckling3D, Mycelium3D, Electromigration3D };
     Model model;
     const LayerSettings c;
     std::optional<Simulation> grid;
@@ -91,6 +92,7 @@ public:
         else if(name=="paper3d") model=Model::Paper3D;
         else if(name=="buckling3d") model=Model::Buckling3D;
         else if(name=="mycelium3d") model=Model::Mycelium3D;
+        else if(name=="electromigration3d") model=Model::Electromigration3D;
         else throw std::invalid_argument("unknown effect");
     }
 
@@ -115,6 +117,7 @@ public:
         case Model::Paper3D: return Paper3D{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::Buckling3D: return Buckling3D{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::Mycelium3D: return Mycelium3D{c.width,c.height,c.seed,float(c.fps)}.render(frame);
+        case Model::Electromigration3D: return Electromigration3D{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         }
         throw std::logic_error("invalid layer model");
     }
