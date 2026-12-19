@@ -17,7 +17,7 @@ case "$effect" in
     coffee) bg=0xf5eddc ;;
     cracks) bg=0xd8b48a ;;
     rust) bg=0x95a6ae ;;
-    crystal|ink|reaction|arc|film|coil|surface|phase|mycelium|peel|magnet|cavitation|leidenfrost|sinter|granular|paper|electromigration|dendrite|buckling|spiral|sandpile|liesegang|ferro3d|leidenfrost3d|cavitation3d|granular3d|peel3d|sinter3d|paper3d|dendrite3d|buckling3d|mycelium3d|electromigration3d|granulardem|bucklingmesh) bg=0x09131f ;;
+    crystal|ink|reaction|arc|film|coil|surface|phase|mycelium|peel|magnet|cavitation|leidenfrost|sinter|granular|paper|electromigration|dendrite|buckling|spiral|sandpile|liesegang|ferro3d|leidenfrost3d|cavitation3d|granular3d|peel3d|sinter3d|paper3d|dendrite3d|buckling3d|mycelium3d|electromigration3d|granulardem|bucklingmesh|peelsim) bg=0x09131f ;;
     *) exit 2 ;;
 esac
 output=${MOVIE_DIR:-build/movies}
