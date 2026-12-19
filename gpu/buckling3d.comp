@@ -1,0 +1,192 @@
+#version 450
+// Buckling3D oblique 2.5D projection, mirroring Buckling3D::render() in
+// buckling3d.hpp. The CPU builds a fixed 960x540 height/shading field and then
+// inverse-projects it to the smaller output; this kernel recomputes the few
+// inner samples each output pixel needs (field height/alpha plus analytic
+// normals) in one dispatch, so no intermediate buffer or extra synchronization
+// is required. The CPU stays the reference. The projection/bilinear sampling
+// and transcendental rounding differ slightly, so the host applies the
+// project's statistical parity (mean alpha within 1%), like liesegang.
+layout(local_size_x=16, local_size_y=16) in;
+
+layout(std430, binding=0) writeonly buffer Out { vec4 pixels[]; } outPixels;
+
+layout(push_constant) uniform Params {
+    ivec2 size;
+    float fps;
+    int frame;
+    uint seed;
+} params;
+
+const int FW = 960;
+const int FH = 540;
+
+// Buckling3D::hash -> [0,1]
+float hash01(uint x){
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return float(x >> 8u) / 16777216.0;
+}
+
+// Buckling3D::noise, additive integer lattice hash, returns [0,1].
+float vnoise(float x, float y, uint s){
+    int i = int(floor(x));
+    int j = int(floor(y));
+    float u = x - float(i);
+    float v = y - float(j);
+    u = u*u*(3.0-2.0*u);
+    v = v*v*(3.0-2.0*v);
+    uint k = s + uint(i) + 4099u*uint(j);
+    float h00 = hash01(k);
+    float h10 = hash01(k + 1u);
+    float h01 = hash01(k + 4099u);
+    float h11 = hash01(k + 4100u);
+    return (1.0-v)*((1.0-u)*h00 + u*h10)
+         + v*((1.0-u)*h01 + u*h11);
+}
+
+// Buckling3D::smooth. The CPU uses reversed edges (e0>e1) for release/trace
+// masks, so the built-in smoothstep (undefined for edge0>=edge1) cannot be used.
+float sstep(float e0, float e1, float x){
+    float t = clamp((x-e0)/(e1-e0), 0.0, 1.0);
+    return t*t*(3.0-2.0*t);
+}
+
+float gSeconds, gPh1, gPh2, gWarp;
+float gLx, gLy, gLz, gHx, gHy, gHz;
+
+// Buckling3D first pass: height and coverage at one inner-grid pixel.
+void fieldAt(int x, int y, out float oHeight, out float oAlpha){
+    uint seed = params.seed;
+    float n1 = vnoise(float(x)*0.018 + gWarp, float(y)*0.018, seed);
+    float n2 = vnoise(float(x)*0.018 + gWarp + 31.7, float(y)*0.018 + 17.3, seed);
+    float wx0 = float(x) + (n1-0.5)*22.0;
+    float wy0 = float(y) + (n2-0.5)*22.0;
+
+    float cx = float(FW)*(0.5 + 0.04*sin(gPh1));
+    float cy = float(FH)*(0.5 + 0.04*cos(gPh2));
+    float dx = wx0 - cx;
+    float dy = wy0 - cy;
+    float rho = sqrt(dx*dx + dy*dy);
+    float sheet = sstep(175.0+14.0, 175.0-10.0, rho);
+
+    float adh = vnoise(float(x)*0.020 + gWarp*0.7, float(y)*0.020, seed+9u);
+    float release = sstep(0.55, 0.25, adh);
+
+    float compress = clamp(0.35 + 0.07*gSeconds, 0.0, 1.0);
+    float pulse = 0.90 + 0.10*sin(gSeconds*1.4 + gPh2);
+    float ang = 0.4*sin(gPh1);
+    float ca = cos(ang), sa = sin(ang);
+    float rx =  dx*ca + dy*sa;
+    float ry = -dx*sa + dy*ca;
+    float wx = rx + (n1-0.5)*24.0;
+    float wy = ry + (n2-0.5)*24.0;
+
+    float nLow = vnoise(wx*0.012 + gWarp, wy*0.012, seed);
+    float nMid = vnoise(wx*0.030 + gWarp*0.5, wy*0.085, seed+5u);
+    float nHi  = vnoise(float(x)*0.09, float(y)*0.09, seed+3u);
+
+    float ridge = pow(max(0.0, 1.0 - abs(2.0*nMid - 1.0)), 3.0);
+    float ridgeB = ridge*(0.35 + 0.9*release)*(1.15 + 0.25*compress);
+    float amp = (15.0 + 24.0*compress)*pulse;
+
+    float blisterField = sstep(0.60, 0.82,
+        nLow*0.6 + nMid*0.4 + 0.28*(1.0-adh) + 0.08*compress);
+    float blisterRim = exp(-((blisterField-0.55)*(blisterField-0.55))
+                          /(2.0*0.10*0.10));
+    float blister = 26.0*blisterField*release*compress*pulse;
+
+    oHeight = sheet*(3.0 + 3.0*nHi + 5.0*nLow + amp*ridgeB + blister + 8.0*blisterRim);
+    oAlpha  = clamp(sheet*(0.78 + 0.15*ridgeB + 0.20*blisterField), 0.0, 1.0);
+}
+
+// Buckling3D second pass: analytic normals, lighting and premultiplied RGBA.
+vec4 shadeAt(int X, int Y){
+    float h0, a0;
+    fieldAt(X, Y, h0, a0);
+
+    int yu = max(0, Y-1), yd = min(FH-1, Y+1);
+    int xl = max(0, X-1), xr = min(FW-1, X+1);
+    float hl, hr, hu, hd, dummy;
+    fieldAt(xl, Y, hl, dummy);
+    fieldAt(xr, Y, hr, dummy);
+    fieldAt(X, yu, hu, dummy);
+    fieldAt(X, yd, hd, dummy);
+
+    float dhdx = (hr - hl)*0.5;
+    float dhdy = (hd - hu)*0.5;
+    const float ns = 0.9;
+    float nx = -dhdx*ns, ny = -dhdy*ns, nz = 1.0;
+    float ni = 1.0/sqrt(nx*nx + ny*ny + nz*nz);
+    nx *= ni; ny *= ni; nz *= ni;
+
+    float diff = max(0.0, nx*gLx + ny*gLy + nz*gLz);
+    float ndh  = max(0.0, nx*gHx + ny*gHy + nz*gHz);
+    float spec = pow(ndh, 55.0);
+    float fres = pow(clamp(1.0-nz, 0.0, 1.0), 2.2);
+
+    float r = 0.045 + 0.13*diff + 0.95*spec + 0.20*fres;
+    float g = 0.048 + 0.13*diff + 0.96*spec + 0.26*fres;
+    float b = 0.055 + 0.14*diff + 1.00*spec + 0.34*fres;
+    float a = a0;
+    r = clamp(r, 0.0, 1.0);
+    g = clamp(g, 0.0, 1.0);
+    b = clamp(b, 0.0, 1.0);
+    return vec4(r*a, g*a, b*a, a);
+}
+
+void main(){
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    int w = params.size.x;
+    int h = params.size.y;
+    if(p.x >= w || p.y >= h) return;
+
+    gSeconds = float(params.frame) / max(params.fps, 1.0);
+    gPh1 = hash01(params.seed + 101u)*6.2831853;
+    gPh2 = hash01(params.seed + 202u)*6.2831853;
+    gWarp = hash01(params.seed + 303u)*40.0;
+
+    float lx=-0.45, ly=-0.55, lz=0.70;
+    float li = 1.0/sqrt(lx*lx + ly*ly + lz*lz);
+    gLx = lx*li; gLy = ly*li; gLz = lz*li;
+    float hx = gLx, hy = gLy, hz = gLz + 1.0;
+    float hi = 1.0/sqrt(hx*hx + hy*hy + hz*hz);
+    gHx = hx*hi; gHy = hy*hi; gHz = hz*hi;
+
+    int px = p.x, py = p.y;
+
+    // Buckling3D third pass: inverse oblique projection with depth
+    // compression, narrowing and distance fog.
+    float horizon = float(h)*0.16;
+    float q = (float(py) + 0.5 - horizon) / (float(h) - horizon);
+    if(q <= 0.0){
+        outPixels.pixels[py*w + px] = vec4(0.0);
+        return;
+    }
+    q = clamp(q, 0.0, 1.0);
+    float yv = pow(q, 1.7);
+    float iyf = yv*float(FH-1);
+    float sx = 0.30 + 0.70*pow(q, 0.8);
+    float fog = 0.72 + 0.28*q;
+    int iv = int(iyf);
+    int id = min(FH-1, iv+1);
+    float vv = iyf - float(iv);
+
+    float ixf = float(FW)*0.5 + ((float(px)+0.5)/float(w) - 0.5)*float(FW)/sx;
+    if(ixf < 0.0 || ixf > float(FW-1)){
+        outPixels.pixels[py*w + px] = vec4(0.0);
+        return;
+    }
+    int il = int(ixf);
+    int ir = min(FW-1, il+1);
+    float u = ixf - float(il);
+
+    vec4 top = mix(shadeAt(il, iv), shadeAt(ir, iv), u);
+    vec4 bot = mix(shadeAt(il, id), shadeAt(ir, id), u);
+    vec4 pp = mix(top, bot, vv);
+    outPixels.pixels[py*w + px] =
+        vec4(pp.r*fog, pp.g*fog, pp.b*fog, pp.a*fog);
+}
