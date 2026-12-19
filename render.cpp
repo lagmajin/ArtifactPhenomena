@@ -25,7 +25,7 @@ int main(int argc,char** argv) try {
     _setmode(_fileno(stdout),_O_BINARY);
 #endif
     if(argc!=3 && argc!=7 && argc!=8){
-        std::cerr<<"usage: render crystal|reaction|ink|film|arc|cracks|rust|coil|coffee|surface|phase|mycelium|peel|magnet|cavitation|leidenfrost|sinter|granular|paper|electromigration|dendrite|buckling|spiral|sandpile|liesegang|ferro3d|leidenfrost3d|cavitation3d|granular3d|peel3d|sinter3d|paper3d|dendrite3d|buckling3d|mycelium3d|electromigration3d|granulardem FRAME [COUNT WIDTH HEIGHT FPS [MASK.pgm]]\n";
+        std::cerr<<"usage: render crystal|reaction|ink|film|arc|cracks|rust|coil|coffee|surface|phase|mycelium|peel|magnet|cavitation|leidenfrost|sinter|granular|paper|electromigration|dendrite|buckling|spiral|sandpile|liesegang|ferro3d|leidenfrost3d|cavitation3d|granular3d|peel3d|sinter3d|paper3d|dendrite3d|buckling3d|mycelium3d|electromigration3d|granulardem|bucklingmesh FRAME [COUNT WIDTH HEIGHT FPS [MASK.pgm]]\n";
         return 1;
     }
     std::string name=argv[1];

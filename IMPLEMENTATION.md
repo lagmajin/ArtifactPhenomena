@@ -1,6 +1,6 @@
 # 実装メモ：層別対応・深化状況・配線手順
 
-二重実装を避けるための記録。最終更新は `granulardem`（DEM 求解、コミット `fc8bd32`）まで。
+二重実装を避けるための記録。最終更新は `bucklingmesh`（質点-構造メッシュの簡易 PBD 求解）まで。
 網羅カタログは [README.md](README.md) の「実装済み」表、時系列は `git log`、各モデルの設計意図と省略した物理は各 `*.hpp` の先頭コメントを参照。
 
 ## 1. 層の境界（新規・深化の前に確認）
@@ -14,7 +14,7 @@
 
 新しい題材に入るときは、まず下の対応表で同じ現象の既存層を探し、(a) grid 連続場を強化するか、(b) 投影演出を足すか、(c) DEM/FEM/Ode 履歴などの別状態系として深化させるかを決める。**(b) が既にある現象にさらに投影を重ねても二重実装に近い**。深化は (c) の別求解層として、grid/投影とは別ファイル・別 Model で作る。
 
-## 2. 全37効果の対応表
+## 2. 全38効果の対応表
 
 parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`gpu_parity` または専用ホスト）。`投影✓` = 投影 time-direct 専用 parity ホストで合格。`—` = parity 未実施 / GPU 未対応。
 
@@ -57,6 +57,7 @@ parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`
 | mycelium3d | X | mycelium の投影・栄養/分岐 front | 投影✓ `1926320` | max 1.26e-5・1e-4 超 0。DEM/履歴栄養移流は未 |
 | electromigration3d | X | electromigration の投影・void/hillock | 投影✓ `9dd752d` | max 4.57e-5・0。応力/vacancy flux/真3D は未 |
 | granulardem | D | 大小円盤の重力・非貫通接触・反発・摩擦・振動床を陽的積分 | —（CPU 専用） | DEM 深化第1号 `fc8bd32`。固定サブステップ・簡易接触。3D DEM/厳密 Brazil-nut/長時間安定は将来 |
+| bucklingmesh | D | メッシュ頂点の構造/曲げ距離拘束・圧縮 rest・床/密着を PBD 的に陽的積分 | —（CPU 専用） | paper/buckling の深化。grid 高さ場 PDE・投影とは別状態。厳密 FEM 行列・応力テンソル・塑性・剥離・真3D は未 |
 
 ## 3. 同じ現象の複数層（対応関係）
 
@@ -67,7 +68,7 @@ parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`
 ## 4. 深化ロードマップ（投影ではなく本格求解側）
 
 - [x] granular: DEM 個別粒子・接触・摩擦・振動（`granulardem` / `fc8bd32`）。簡易版。
-- [ ] paper/buckling: FEM/三角形メッシュ・曲げエネルギー・塑性・応力テンソル。
+- [ ] paper/buckling: FEM/三角形メッシュ・曲げエネルギー・塑性・応力テンソル。（簡易な質点-構造 PBD 求解は `bucklingmesh` で着手。厳密 FEM・応力・塑性は引き続き未）
 - [ ] peel: 応力テンソル再計算・FEM 曲げ・剥離 front の履歴移流。
 - [ ] cavitation: Rayleigh–Plesset の液体慣性・半径履歴・崩壊圧力波・核生成。現 grid は過減衰近似、投影は音響演出。
 - [ ] leidenfrost: 浮力・蒸気流・液滴変形の連成 / 3D。
