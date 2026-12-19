@@ -9,18 +9,18 @@ namespace artifact {
 // History-stepping nutrient/hypha solver on a small seekable grid, presented
 // through the shared oblique 2.5D camera.
 //
-// The large continuous grid `mycelium` Simulation already diffuses nutrient,
-// consumes it under biomass and extends/branches isolated tips from six
-// neighbours, and mycelium3d is a time-direct visual proxy with no history.
-// This companion is a separate, much smaller CPU-only Lagrangian-history
-// slice: independent nutrient/biomass fields rebuilt from the seed and
-// re-integrated over fixed substeps with horizontal-fibre-biased diffusion,
-// tip focus growth, branching thresholds and consumption. It is a normalised,
-// heavily damped video model, NOT a strict nutrient-conservation / hyphal
-// mechanics / branching-law solve; there is no true 3D network or FEM and the
-// six-neighbour fibre topology is simplified to four neighbours. CPU-only,
-// no GPU parity host. render(frame) re-integrates from the seed, so frames
-// are seekable like the other time-direct layers.
+// The large continuous grid `mycelium` Simulation already diffuses nutrient
+// with horizontal-fibre bias, counts active tip neighbours, grows isolated
+// tips with a focus factor, branches and consumes nutrient, and mycelium3d
+// is a time-direct visual proxy with no integrated history. This companion
+// is a separate, much smaller CPU-only history slice: independent nutrient
+// and biomass fields rebuilt from the seed and re-integrated over fixed
+// substeps with the same qualitative local rules (simplified from six to
+// four neighbours). It is a normalised, heavily damped video model, NOT a
+// strict nutrient-conservation or hyphal-mechanics/branching-law solve;
+// there is no true 3D network. CPU-only, no GPU parity host. render(frame)
+// re-integrates from the seed, so frames are seekable like the other
+// time-direct layers.
 struct MyceliumHist {
     int width = 480, height = 270;
     unsigned seed = 42;
@@ -178,13 +178,10 @@ struct MyceliumHist {
                 float spec=powf(ndh,55.f);
                 float fres=powf(std::clamp(1.f-nz,0.f,1.f),2.2f);
                 float em=emit[k];
-                // pale organic blue-white hyphae
                 float r=0.03f+0.12f*diff+0.95f*spec+0.26f*fres + 0.30f*em;
                 float g=0.06f+0.18f*diff+1.00f*spec+0.38f*fres + 0.20f*em;
                 float b=0.10f+0.28f*diff+1.00f*spec+0.50f*fres + 0.15f*em;
-                float a=cover[k]*std::clamp(0.08f+0.85f*biomassAt(height,k)+0.10f*0.f,0.f,1.f);
-                // alpha uses the sampled biomass via height/cover; keep simple:
-                a=cover[k]*std::clamp(0.10f+0.85f*std::min(1.f,height[k]/29.f),0.f,1.f);
+                float a=cover[k]*std::clamp(0.10f+0.85f*std::min(1.f,height[k]/29.f),0.f,1.f);
                 r=std::clamp(r,0.f,1.f); g=std::clamp(g,0.f,1.f); b=std::clamp(b,0.f,1.f);
                 inner[k]={r*a,g*a,b*a,a};
             }
@@ -214,7 +211,5 @@ struct MyceliumHist {
         });
         return out;
     }
-    // helper removed: alpha derived from height/cover inline
-    static float biomassAt(const std::vector<float>&,int){ return 0.f; }
 };
 }
