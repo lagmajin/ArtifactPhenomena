@@ -26,6 +26,7 @@
 #include "mycelium_hist.hpp"
 #include "dendrite_hist.hpp"
 #include "sinter_hist.hpp"
+#include "ink_hist.hpp"
 #include <optional>
 #include <string_view>
 
@@ -38,12 +39,12 @@ struct LayerSettings {
     int stepsPerFrame=4;
 };
 inline constexpr std::string_view effects[]={
-    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d","peel3d","sinter3d","paper3d","dendrite3d","buckling3d","mycelium3d","electromigration3d","granulardem","bucklingmesh","peelsim","cavitationrp","leidenfrostsim","electromigrationsim","magnetdem","myceliumhist","dendritehist","sinterhist"
+    "crystal","reaction","ink","film","arc","cracks","rust","coil","coffee","surface","phase","mycelium","peel","magnet","cavitation","leidenfrost","sinter","granular","paper","electromigration","dendrite","buckling","spiral","sandpile","liesegang","ferro3d","leidenfrost3d","cavitation3d","granular3d","peel3d","sinter3d","paper3d","dendrite3d","buckling3d","mycelium3d","electromigration3d","granulardem","bucklingmesh","peelsim","cavitationrp","leidenfrostsim","electromigrationsim","magnetdem","myceliumhist","dendritehist","sinterhist","inkhist"
 };
 enum class Alpha { Premultiplied, Straight };
 
 class Layer {
-    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D, Peel3D, Sinter3D, Paper3D, Dendrite3D, Buckling3D, Mycelium3D, Electromigration3D, GranularDEM, BucklingMesh, PeelSim, CavitationRP, LeidenfrostSim, ElectromigrationSim, MagnetDEM, MyceliumHist, DendriteHist, SinterHist };
+    enum class Model { Grid, Surface, Growth, Film, Coil, Coffee, Liesegang, Ferro3D, Leidenfrost3D, Cavitation3D, Granular3D, Peel3D, Sinter3D, Paper3D, Dendrite3D, Buckling3D, Mycelium3D, Electromigration3D, GranularDEM, BucklingMesh, PeelSim, CavitationRP, LeidenfrostSim, ElectromigrationSim, MagnetDEM, MyceliumHist, DendriteHist, SinterHist, InkHist };
     Model model;
     const LayerSettings c;
     std::optional<Simulation> grid;
@@ -113,6 +114,7 @@ public:
         else if(name=="myceliumhist") model=Model::MyceliumHist;
         else if(name=="dendritehist") model=Model::DendriteHist;
         else if(name=="sinterhist") model=Model::SinterHist;
+        else if(name=="inkhist") model=Model::InkHist;
         else throw std::invalid_argument("unknown effect");
     }
 
@@ -148,6 +150,7 @@ public:
         case Model::MyceliumHist: return MyceliumHist{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::DendriteHist: return DendriteHist{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         case Model::SinterHist: return SinterHist{c.width,c.height,c.seed,float(c.fps)}.render(frame);
+        case Model::InkHist: return InkHist{c.width,c.height,c.seed,float(c.fps)}.render(frame);
         }
         throw std::logic_error("invalid layer model");
     }

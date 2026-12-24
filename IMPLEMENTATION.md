@@ -1,6 +1,6 @@
 # 実装メモ：層別対応・深化状況・配線手順
 
-二重実装を避けるための記録。最終更新は `sinterhist`（焼結 φ 履歴）まで。
+二重実装を避けるための記録。最終更新は `inkhist`（毛管/堆積履歴）まで。
 網羅カタログは [README.md](README.md) の「実装済み」表、時系列は `git log`、各モデルの設計意図と省略した物理は各 `*.hpp` の先頭コメントを参照。
 
 ## 1. 層の境界（新規・深化の前に確認）
@@ -14,7 +14,7 @@
 
 新しい題材に入るときは、まず下の対応表で同じ現象の既存層を探し、(a) grid 連続場を強化するか、(b) 投影演出を足すか、(c) DEM/FEM/Ode 履歴などの別状態系として深化させるかを決める。**(b) が既にある現象にさらに投影を重ねても二重実装に近い**。深化は (c) の別求解層として、grid/投影とは別ファイル・別 Model で作る。
 
-## 2. 全46効果の対応表
+## 2. 全47効果の対応表
 
 parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`gpu_parity` または専用ホスト）。`投影✓` = 投影 time-direct 専用 parity ホストで合格。`—` = parity 未実施 / GPU 未対応。
 
@@ -66,12 +66,14 @@ parity 列: `GPU✓` = Vulkan 実機で CPU 参照との parity 合格済み（`
 | dendritehist | D | 小グリッド φ/T 連成・温度拡散・異方性・潜熱を履歴積分 | —（CPU 専用） | dendrite/sinter の深化。grid 大規模場/GPU parity とは別状態。厳密 Allen–Cahn/粒界/3D/完全熱保存は未 |
 | myceliumhist | D | 栄養拡散・先端 focus 伸長/分岐・消費を履歴積分 | —（CPU 専用） | mycelium の深化。grid 連続場・mycelium3d 演出とは別状態。保存則/分岐力学/3D は未 |
 | sinterhist | D | 小グリッド φ 場の Allen–Cahn 的緩和・孔収縮・緻密化を履歴積分 | —（CPU 専用） | sinter の深化。grid 連続場・sinter3d 演出とは別状態。粒界/方位/3D/完全保存は未 |
+| inkhist | D | 小グリッド顔料/堆積場・外向き毛管移流・濾過・乾燥沈着を履歴積分 | —（CPU 専用） | ink の深化。grid 連続場/GPU parity とは別状態・非接触の簡易 CPU 履歴。厳密な毛管流・保存則・紙水分・3D は未 |
 
 ## 3. 同じ現象の複数層（対応関係）
 
 - **granular（3層）**: `granular`（G 連続場、衝突なし）／ `granular3d`（X 投影演出）／ `granulardem`（D 粒子求解）。投影と DEM は別物。DEM を入れたので granular 系にさらに投影を重ねる必要は薄い。
 - **magnet/ferro**: `magnet`（G）／ `ferro3d`（X）。未追跡の `ferro.hpp` は `ferro3d` へ発展した初期重複試作で、どこからも include されていない。削除はユーザー確認待ちで、メモ作成時点ではまだ残す。
 - **grid ↔ 投影 の対**: cavitation/`cavitation3d`、leidenfrost/`leidenfrost3d`、sinter/`sinter3d`、peel/`peel3d`、paper・buckling/`paper3d`・`buckling3d`、dendrite/`dendrite3d`、mycelium/`mycelium3d`、electromigration/`electromigration3d`。投影版は全て「立体風の time-direct 演出」であり、grid 版の物理を履歴求解しているわけではない。
+- **ink（G + D）**: `ink`（G 連続場・GPU parity 済みの毛管/濾過/堆積）／ `inkhist`（D 小グリッド履歴）。inkhist は grid 連続場や GPU parity ホストの小グリッド再実装ではなく、状態なし再計算と斜め投影を持つ別 CPU 履歴層として追加。grid/parity には非接触で、厳密な毛管流体・顔料保存則・紙水分・真の3D は未。
 
 ## 4. 深化ロードマップ（投影ではなく本格求解側）
 
