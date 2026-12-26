@@ -4,7 +4,7 @@ import numpy as np
 import cv2
 
 from tools.check_cavity_video import dark_region_probe, timing_note
-from tools.cavity_measure import measure_frame, summarize
+from tools.cavity_measure import measure_frame, model_radius_m, summarize
 
 
 class CameraTimingTests(unittest.TestCase):
@@ -48,6 +48,13 @@ class CameraTimingTests(unittest.TestCase):
         self.assertAlmostEqual(rows[1][1], 5 / 100000)
         measurements[22][128] = None
         self.assertEqual(len(summarize(measurements)[2]), 1)
+
+    def test_model_time_sensitivity(self):
+        self.assertAlmostEqual(model_radius_m(0), 0.003199)
+        self.assertGreater(model_radius_m(0.00029), model_radius_m(0.00030))
+        self.assertGreater(model_radius_m(0.00030), model_radius_m(0.00031))
+        with self.assertRaises(ValueError):
+            model_radius_m(-0.00001)
 
 
 if __name__ == "__main__":

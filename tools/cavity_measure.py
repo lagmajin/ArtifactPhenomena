@@ -15,6 +15,16 @@ PIXEL_Y_M = 69.6e-6
 RECORD_FPS = 100000
 
 
+def model_radius_m(time_s):
+    """Ideal-model radius at elapsed physical time; density is an assumption."""
+    r0_m = 3.199e-3
+    speed = math.sqrt(77090 / 996.8)
+    tau = time_s / (r0_m / speed)
+    if not (math.isfinite(tau) and 0 <= tau < 0.9):
+        raise ValueError("time is outside the previously checked range")
+    return r0_m * radius_at_time(tau, 0.0025)
+
+
 def measure_frame(gray, threshold):
     """Equivalent radius and contour properties, or None for a border component."""
     mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY_INV)[1]
@@ -52,7 +62,7 @@ def summarize(measurements):
         tau = ((frame - peak) / RECORD_FPS) / time_scale
         if tau >= 0.9:
             continue  # restrict to the previously checked numerical range
-        model_m = r0_m * radius_at_time(tau, 0.0025)
+        model_m = model_radius_m((frame - peak) / RECORD_FPS)
         radii = tuple(record[threshold][0] for threshold in THRESHOLDS)
         rows.append((frame, (frame - peak) / RECORD_FPS, radii, model_m))
     return peak, measurement[0], rows

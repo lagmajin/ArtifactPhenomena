@@ -10,7 +10,8 @@ from pathlib import Path
 
 import cv2
 from remotezip import RemoteZip
-from tools.cavity_measure import THRESHOLDS, measure_frame, summarize
+from tools.cavity_measure import RECORD_FPS as MEASURE_FPS
+from tools.cavity_measure import THRESHOLDS, measure_frame, model_radius_m, summarize
 
 
 URL = ("https://zenodo.org/api/records/5733740/files/"
@@ -102,11 +103,18 @@ def main():
                 if args.measure:
                     peak, radius, rows = summarize(measurements)
                     print(f"PRELIMINARY peak_frame={peak} threshold128_radius_mm={radius*1000:.6f}")
-                    print("frame dt_us radius64_mm radius128_mm radius192_mm model_mm")
+                    print("frame dt_us radius64_mm radius128_mm radius192_mm model_mm "
+                          "model_if_time_minus_1frame_mm model_if_time_plus_1frame_mm")
                     for index, time_s, radii, model_m in rows:
+                        shifted = []
+                        for t in (time_s - 1/MEASURE_FPS, time_s + 1/MEASURE_FPS):
+                            try:
+                                shifted.append(f"{model_radius_m(t)*1000:.6f}")
+                            except ValueError:
+                                shifted.append("n/a")
                         print(f"{index} {time_s*1e6:.1f} "
                               + " ".join(f"{r*1000:.6f}" for r in radii)
-                              + f" {model_m*1000:.6f}")
+                              + f" {model_m*1000:.6f} " + " ".join(shifted))
             finally:
                 capture.release()
 
