@@ -7,8 +7,9 @@ import cv2
 
 from tools.check_cavity_video import check_geometry, dark_region_probe, timing_note, write_contact_sheet
 from tools.cavity_measure import (bounding_aspect, measure_frame, model_radius_m,
-                                  residual_stats, summarize, threshold_peaks)
+                                  parameterized_radius_m, residual_stats, summarize, threshold_peaks)
 from tools.cavity_time_sensitivity import compare, load_measurements
+from tools.cavity_parameter_sensitivity import analyze
 
 
 class CameraTimingTests(unittest.TestCase):
@@ -102,6 +103,24 @@ class CameraTimingTests(unittest.TestCase):
             compare(rows[:-1], "00006", 0, 128)
         with self.assertRaises(ValueError):
             compare(rows, "00005", 20, 128)
+
+    def test_parameter_sensitivity_uses_baseline_cases(self):
+        rows = load_measurements()
+        for case in ("00005", "00006"):
+            result = analyze(rows, case)
+            self.assertGreater(result["threshold_span_mean_m"], 0)
+            self.assertGreaterEqual(result["threshold_span_max_m"],
+                                    result["threshold_span_mean_m"])
+            self.assertAlmostEqual(result["baseline_rmse_m"], compare(rows, case, 0, 128)["rmse_m"])
+            for directions in result["perturbations"].values():
+                self.assertGreater(directions[-1]["max_radius_change_m"], 0)
+                self.assertGreater(directions[1]["max_radius_change_m"], 0)
+        with self.assertRaises(ValueError):
+            analyze(rows, "unknown")
+        for values in ((0, 77090, 996.8), (0.003199, 0, 996.8),
+                       (0.003199, 77090, float("nan"))):
+            with self.assertRaises(ValueError):
+                parameterized_radius_m(0, *values)
 
     def test_peak_by_threshold(self):
         rows = [

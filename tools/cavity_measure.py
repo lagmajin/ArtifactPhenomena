@@ -32,7 +32,15 @@ def model_radius_m(time_s, case="00005"):
     if case not in CASES:
         raise ValueError("unknown cavity case")
     r0_m = CASES[case]["radius_m"]
-    speed = math.sqrt(CASES[case]["pressure_pa"] / 996.8)
+    return parameterized_radius_m(time_s, r0_m, CASES[case]["pressure_pa"], 996.8)
+
+
+def parameterized_radius_m(time_s, r0_m, pressure_pa, density_kg_m3):
+    """Ideal radius for explicitly specified SI inputs, before collapse."""
+    if any(not math.isfinite(v) or v <= 0
+           for v in (r0_m, pressure_pa, density_kg_m3)):
+        raise ValueError("physical parameters must be finite and positive")
+    speed = math.sqrt(pressure_pa / density_kg_m3)
     tau = time_s / (r0_m / speed)
     if not (math.isfinite(tau) and 0 <= tau < 0.9):
         raise ValueError("time is outside the previously checked range")
