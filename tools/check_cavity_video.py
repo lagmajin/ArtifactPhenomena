@@ -15,6 +15,15 @@ URL = ("https://zenodo.org/api/records/5733740/files/"
        "cavities_00001_to_00050.zip/content")
 MEMBER = ("cavities_00001_to_00050/cavity00005/"
           "cavity00005_movie8bit_enhanced.avi")
+RECORD_FPS = 100000
+
+
+def timing_note(container_fps, record_fps=RECORD_FPS):
+    """Explain which rate to use; AVI playback rate is not acquisition rate."""
+    if abs(container_fps - record_fps) > 1e-6:
+        return (f"WARNING: container playback fps={container_fps:g} differs from "
+                f"camera record fps={record_fps:g}; use the camera rate for physical time")
+    return f"container and camera record fps agree ({record_fps:g})"
 
 
 def main():
@@ -51,6 +60,7 @@ def main():
                 print(f"opencv={cv2.__version__} width={width} height={height} "
                       f"container_fps={fps:g} declared_frames={declared} decoded_frames={count}",
                       flush=True)
+                print(timing_note(fps), flush=True)
                 if (width, height, count) != (192, 192, 550):
                     raise RuntimeError("decoded dimensions or count differ from camera log")
             finally:
