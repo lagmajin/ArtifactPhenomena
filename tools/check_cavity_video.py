@@ -4,6 +4,7 @@ Optional dependencies: remotezip and opencv-python. Downloads only the chosen
 ZIP member when the server supports HTTP Range; the AVI is temporary.
 The dataset is CC BY 4.0, DOI 10.5281/zenodo.5733740.
 """
+import argparse
 import tempfile
 from pathlib import Path
 
@@ -26,7 +27,21 @@ def timing_note(container_fps, record_fps=RECORD_FPS):
     return f"container and camera record fps agree ({record_fps:g})"
 
 
+def dark_region_probe(gray, threshold):
+    """Largest dark component, an exploratory diagnostic, not a bubble fit."""
+    mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY_INV)[1]
+    contours = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
+    if not contours:
+        return None
+    largest = max(contours, key=cv2.contourArea)
+    return cv2.contourArea(largest), cv2.boundingRect(largest)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--probe", action="store_true",
+                        help="print exploratory dark-region statistics every 25 frames")
+    args = parser.parse_args()
     with RemoteZip(URL, timeout=120) as archive:
         info = archive.getinfo(MEMBER)
         print(f"member={MEMBER} compressed={info.compress_size} "
@@ -56,6 +71,19 @@ def main():
                         break
                     if frame.shape[:2] != (height, width):
                         raise RuntimeError("frame dimensions changed")
+                    if args.probe and count % 25 == 0:
+                        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                        probes = []
+                        for threshold in (64, 128, 192):
+                            result = dark_region_probe(gray, threshold)
+                            if result:
+                                area, bbox = result
+                                probes.append(f"{threshold}:{area:.0f}/{bbox}")
+                            else:
+                                probes.append(f"{threshold}:none")
+                        print(f"frame={count} mean={gray.mean():.1f} "
+                              f"min={gray.min()} max={gray.max()} "
+                              f"dark_area/bbox={' '.join(probes)}", flush=True)
                     count += 1
                 print(f"opencv={cv2.__version__} width={width} height={height} "
                       f"container_fps={fps:g} declared_frames={declared} decoded_frames={count}",
