@@ -14,7 +14,7 @@
 | Saini, Prouvost, Popinet, Fuster, [A review of the accuracy of Direct Numerical Simulation tools for the simulation of non-spherical bubble collapses](https://arxiv.org/html/2404.18285v1), 2024, §3 | 球形崩壊時間、圧力、粘性・表面張力、反発などの検証対象と、最小半径付近の難しさの整理。プレプリント。複雑な3Dモデルには球対称テストだけでは不十分と注意している。 |
 | Mancas & Rosu, [Evolution of spherical cavitation bubbles: parametric and closed-form solutions](https://arxiv.org/abs/1508.01157), 2016 | 空洞の球対称崩壊の解析的参照候補。初期条件と圧力差の定義を実装前に本文で照合する。 |
 
-実測データの利用条件や機械可読データはまだ調査していない。文献へのリンクは、本リポジトリのモデルがその結果と一致することを意味しない。
+文献へのリンクは、本リポジトリのモデルがその結果と一致することを意味しない。実測資料の所在・利用条件は下記に記録する。
 
 ## 現行実装との対応
 
@@ -75,7 +75,27 @@ python3 test_rayleigh_reference.py
 
 ## 実験との比較に必要な情報
 
-実験由来の半径–時刻データを候補として探し、出典、使用許諾、物性、圧力、温度、初期半径、観測誤差、壁からの距離、時刻原点を確認する。参照モデルと同じ条件に揃え、半径曲線・最小半径・崩壊時間を比較する。データが得られるまでは**未実施**。
+### 公開資料の調査
+
+1. Obreschkow, Bruderer & Farhat, **Analytical approximations for the collapse of an empty spherical bubble**, Physical Review E 85, 066303 (2012), [DOI](https://doi.org/10.1103/PhysRevE.85.066303)、[著者版](https://arxiv.org/abs/1205.4202)。§IVに微小重力下の単一気泡の条件と観測値が記載される。著者版のarXivライセンスは非独占的配布ライセンスであり、本文・図を自由に再配布できるとの意味ではない。
+2. Obreschkowほか, **The quest for the most spherical bubble: experimental setup and data overview**, Experiments in Fluids 54, 1503 (2013), [DOI](https://doi.org/10.1007/s00348-013-1503-9)、[著者版§4](https://arxiv.org/html/1303.4872v1)。247気泡の個別ログ・圧力記録・動画の構成を説明し、一部は記録欠落があると記載する。
+3. Obreschkow, Tinguely, Dorsaz, Kobel, de Bosset & Farhat, **Cavitation Bubble Data (Parabolic Flights, 2010)**, Zenodo (2021), [DOI 10.5281/zenodo.5733740](https://doi.org/10.5281/zenodo.5733740)、[メタデータAPI](https://zenodo.org/api/records/5733740)。247件の高速度動画・時間分解圧力・補助データ。APIに `access_right=open` と `license=cc-by-4.0` の記載がある。利用・再配布時は著者表示、リンク、変更の表示など[CC BY 4.0の条件](https://creativecommons.org/licenses/by/4.0/)を確認する。
+
+Zenodo記録の5個のZIPはそれぞれ約1.36〜3.46 GB。今回取得したのは公開メタデータのみで、ZIP、動画、データのコピーはしていない。2012年論文の個別気泡に対応するZenodoのID、映像の校正情報、および半径時系列の機械可読データの有無は**未確認**。247件すべてが微小重力ではない。
+
+### 2012年論文の観測例と比較可能性
+
+論文§IVは最大半径 `R₀ = (2.786 ± 0.007) mm`、崩壊時間 `T_c = (508.28 ± 0.10) µs`、駆動圧力差 `p-p_v = (25.34 ± 0.15) kPa`、脱塩水温度 `(26 ± 0.5) °C`、容器 `178×178×150 mm³` を報告する。高速度撮影のフレーム間隔は `10 µs`、露光時間は `370 ns`。レーザー生成の気泡を微小重力下で観測し、最大半径から崩壊までを扱う。これらの不確かさは原文に記載された値であり、±の統計的意味や測定値間の相関は未確認。
+
+理想モデルの `t=0` は静止した最大半径であり、論文の崩壊区間との対応は概念上適切。ただし密度の実験時の採用値・不確かさ、個別時系列と時刻合わせ、圧力の時間変動、有限容器・残留ガス・粘性・表面張力・圧縮性の影響は未確認。論文掲載の図を見た目だけで読み取って定量データとみなさない。
+
+参考として、密度を**仮に** `1000 kg/m³` とした場合、理想モデルの全崩壊時間 `0.9146813565 R₀ sqrt(ρ/Δp)` は `506.23 µs`。論文の `508.28 µs` より約 `2.05 µs`（約 `0.40%`）短い。これは仮定した密度による概算で、実験条件を完全に揃えた比較でも、不確かさ評価を含む妥当性確認でもない。実際の密度の出典・不確かさを特定し、条件と誤差を揃えてから再評価する。
+
+再現:
+
+```sh
+python3 -c "import math; print(0.9146813565 * 2.786e-3 * math.sqrt(1000 / 25.34e3) * 1e6)"
+```
 
 ## 3D表現との境界
 
