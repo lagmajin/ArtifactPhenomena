@@ -18,8 +18,7 @@ from tools.cavity_measure import (THRESHOLDS, bounding_aspect, measure_frame,
 
 URL = ("https://zenodo.org/api/records/5733740/files/"
        "cavities_00001_to_00050.zip/content")
-MEMBER = ("cavities_00001_to_00050/cavity00005/"
-          "cavity00005_movie8bit_enhanced.avi")
+MEMBER_SIZES = {"00005": (8705332, 20292608), "00006": (8885270, 20292608)}
 RECORD_FPS = 100000
 
 
@@ -75,6 +74,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--probe", action="store_true",
                         help="print exploratory dark-region statistics every 25 frames")
+    parser.add_argument("--cavity", choices=tuple(MEMBER_SIZES), default="00005")
     parser.add_argument("--measure", action="store_true",
                         help="print preliminary threshold radius comparison")
     parser.add_argument("--sheet", type=Path,
@@ -84,17 +84,19 @@ def main():
         parser.error("contact sheet already exists")
     if args.sheet and not args.sheet.parent.is_dir():
         parser.error("contact sheet parent directory does not exist")
+    member = (f"cavities_00001_to_00050/cavity{args.cavity}/"
+              f"cavity{args.cavity}_movie8bit_enhanced.avi")
     with RemoteZip(URL, timeout=120) as archive:
-        info = archive.getinfo(MEMBER)
-        print(f"member={MEMBER} compressed={info.compress_size} "
+        info = archive.getinfo(member)
+        print(f"member={member} compressed={info.compress_size} "
               f"uncompressed={info.file_size} crc32={info.CRC:08x}", flush=True)
         # Explicitly restrict the download and extraction to the expected file.
-        if info.file_size != 20292608 or info.compress_size != 8705332:
+        if (info.compress_size, info.file_size) != MEMBER_SIZES[args.cavity]:
             raise ValueError("unexpected member size")
         approved_temp = Path.home() / "AppData/Local/Temp/opencode"
         parent = str(approved_temp) if approved_temp.is_dir() else None
         with tempfile.TemporaryDirectory(prefix="cavity-video-", dir=parent) as temp:
-            path = Path(temp) / "cavity00005_enhanced.avi"
+            path = Path(temp) / f"cavity{args.cavity}_enhanced.avi"
             with archive.open(info) as source, path.open("wb") as target:
                 while chunk := source.read(1024 * 1024):
                     target.write(chunk)
@@ -139,7 +141,7 @@ def main():
                       f"container_fps={fps:g} declared_frames={declared} decoded_frames={count}",
                       flush=True)
                 print(timing_note(fps), flush=True)
-                if (width, height, count) != (192, 192, 550):
+                if args.cavity == "00005" and (width, height, count) != (192, 192, 550):
                     raise RuntimeError("decoded dimensions or count differ from camera log")
                 if args.measure:
                     for threshold, result in threshold_peaks(measurements).items():
@@ -149,7 +151,7 @@ def main():
                             index, radius = result
                             print(f"threshold={threshold} peak_frame={index} "
                                   f"peak_radius_mm={radius*1000:.6f}")
-                    peak, radius, rows = summarize(measurements)
+                    peak, radius, rows = summarize(measurements, args.cavity)
                     print(f"PRELIMINARY peak_frame={peak} threshold128_radius_mm={radius*1000:.6f}")
                     print("frame dt_us radius64_mm radius128_mm radius192_mm model_mm "
                           "model_if_time_minus_1frame_mm model_if_time_plus_1frame_mm "
@@ -158,7 +160,7 @@ def main():
                         shifted = []
                         for t in (time_s - 1/MEASURE_FPS, time_s + 1/MEASURE_FPS):
                             try:
-                                shifted.append(f"{model_radius_m(t)*1000:.6f}")
+                                shifted.append(f"{model_radius_m(t, args.cavity)*1000:.6f}")
                             except ValueError:
                                 shifted.append("n/a")
                         print(f"{index} {time_s*1e6:.1f} "

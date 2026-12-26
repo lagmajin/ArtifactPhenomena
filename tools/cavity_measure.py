@@ -1,4 +1,4 @@
-"""Exploratory threshold measurements for cavity00005's backlit video.
+"""Exploratory threshold measurements for backlit cavity videos.
 
 The largest dark contour is not guaranteed to be the liquid/gas interface.
 No camera calibration uncertainty or optical edge correction is applied.
@@ -13,6 +13,10 @@ THRESHOLDS = (64, 128, 192)
 PIXEL_X_M = 69.9e-6
 PIXEL_Y_M = 69.6e-6
 RECORD_FPS = 100000
+CASES = {
+    "00005": {"radius_m": 3.199e-3, "pressure_pa": 77090},
+    "00006": {"radius_m": 3.197e-3, "pressure_pa": 77110},
+}
 
 
 def bounding_aspect(bbox):
@@ -23,10 +27,12 @@ def bounding_aspect(bbox):
     return width * PIXEL_X_M / (height * PIXEL_Y_M)
 
 
-def model_radius_m(time_s):
+def model_radius_m(time_s, case="00005"):
     """Ideal-model radius at elapsed physical time; density is an assumption."""
-    r0_m = 3.199e-3
-    speed = math.sqrt(77090 / 996.8)
+    if case not in CASES:
+        raise ValueError("unknown cavity case")
+    r0_m = CASES[case]["radius_m"]
+    speed = math.sqrt(CASES[case]["pressure_pa"] / 996.8)
     tau = time_s / (r0_m / speed)
     if not (math.isfinite(tau) and 0 <= tau < 0.9):
         raise ValueError("time is outside the previously checked range")
@@ -73,14 +79,16 @@ def residual_stats(rows, threshold):
     }
 
 
-def summarize(measurements):
+def summarize(measurements, case="00005"):
     """Use a fixed 0..89 search window and only pre-collapse sample rows."""
     valid = [(i, row[128]) for i, row in enumerate(measurements[:90]) if row[128] is not None]
     if not valid:
         raise ValueError("no qualifying dark region in the search window")
     peak, measurement = max(valid, key=lambda item: item[1][0])
-    r0_m = 3.199e-3  # independent measured maximum from the experiment log
-    speed = math.sqrt(77090 / 996.8)  # measured pressure, assumed 26 C density
+    if case not in CASES:
+        raise ValueError("unknown cavity case")
+    r0_m = CASES[case]["radius_m"]  # maximum from the corresponding experiment log
+    speed = math.sqrt(CASES[case]["pressure_pa"] / 996.8)  # assumed 26 C density
     time_scale = r0_m / speed
     rows = []
     for frame in range(peak, min(len(measurements), 90)):
@@ -94,7 +102,7 @@ def summarize(measurements):
         tau = ((frame - peak) / RECORD_FPS) / time_scale
         if tau >= 0.9:
             continue  # restrict to the previously checked numerical range
-        model_m = model_radius_m((frame - peak) / RECORD_FPS)
+        model_m = model_radius_m((frame - peak) / RECORD_FPS, case)
         radii = tuple(record[threshold][0] for threshold in THRESHOLDS)
         rows.append((frame, (frame - peak) / RECORD_FPS, radii, model_m))
     return peak, measurement[0], rows

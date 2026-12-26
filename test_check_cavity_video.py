@@ -49,15 +49,19 @@ class CameraTimingTests(unittest.TestCase):
         self.assertEqual(rows[0][1], 0)
         self.assertAlmostEqual(rows[0][3], 0.003199)
         self.assertAlmostEqual(rows[1][1], 5 / 100000)
+        self.assertAlmostEqual(summarize(measurements, "00006")[2][0][3], 0.003197)
         measurements[22][128] = None
         self.assertEqual(len(summarize(measurements)[2]), 1)
 
     def test_model_time_sensitivity(self):
         self.assertAlmostEqual(model_radius_m(0), 0.003199)
+        self.assertAlmostEqual(model_radius_m(0, "00006"), 0.003197)
         self.assertGreater(model_radius_m(0.00029), model_radius_m(0.00030))
         self.assertGreater(model_radius_m(0.00030), model_radius_m(0.00031))
         with self.assertRaises(ValueError):
             model_radius_m(-0.00001)
+        with self.assertRaises(ValueError):
+            model_radius_m(0, "unknown")
 
     def test_bbox_aspect_uses_both_pixel_scales(self):
         self.assertAlmostEqual(bounding_aspect((0, 0, 100, 100)), 69.9/69.6)
