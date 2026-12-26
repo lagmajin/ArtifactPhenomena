@@ -16,6 +16,7 @@ check: all build/test
 	./build/test
 	./build/render crystal 32 > /dev/null
 	python3 test_cli.py
+	python3 test_verify_movies.py
 
 .PHONY: stress check-movies gpu-parity
 stress: build/stress

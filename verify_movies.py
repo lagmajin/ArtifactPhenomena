@@ -5,6 +5,24 @@ from pathlib import Path
 import subprocess as sp
 
 
+def temporal_stats(pixels, size, frames):
+    changes = []
+    longest_hold = hold = 0
+    previous = pixels[:size]
+    for i in range(1, frames):
+        current = pixels[i*size:(i+1)*size]
+        difference = sum(abs(a-b) for a, b in zip(previous, current)) / size
+        changes.append(difference)
+        if difference == 0:
+            hold += 1
+            longest_hold = max(longest_hold, hold)
+        else:
+            hold = 0
+        previous = current
+    return (sum(changes) / len(changes) if changes else 0.0,
+            max(changes, default=0.0), longest_hold)
+
+
 def verify(path, width, height, frames, fps):
     metadata = sp.check_output([
         'ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_streams',
@@ -28,7 +46,10 @@ def verify(path, width, height, frames, fps):
     unique = len({pixels[i:i+size] for i in range(0, len(pixels), size)})
     if unique < frames // 3:
         raise ValueError(f'Insufficient movement in {path} ({unique})')
-    print(path.name, unique, 'distinct downsampled frames', flush=True)
+    mean_change, max_change, longest_hold = temporal_stats(pixels, size, frames)
+    print(f'{path.name}: {unique} distinct frames, adjacent mean abs diff '
+          f'{mean_change:.3f}/255, max {max_change:.3f}/255, '
+          f'longest exact hold {longest_hold} frames', flush=True)
 
 
 if __name__ == '__main__':

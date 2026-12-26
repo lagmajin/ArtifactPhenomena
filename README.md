@@ -172,7 +172,7 @@ python3 check_alpha.py surface 1920 1080 300 60
 - `bash movie.sh 種類 幅 高さ フレーム数 fps 開始フレーム [マスク]`。動画用には偶数の幅・高さを指定します。出力済みファイルは上書きしません。再実行時は既存の出力を別の場所に移してください。
 - `./build/render film 0 150 960 540 30` は標準出力に PAM を連続して書きます。単一フレームの形式も利用できます。前記の格子計算18種類（crystal、ink、reaction、surface、phase、mycelium、peel、magnet、cavitation、leidenfrost、sinter、granular、paper、electromigration、dendrite、buckling、spiral、sandpile）では1フレームにつき4ステップ進み、fps を上げると再生時の進行も速くなります。ほかの29種類はフレーム番号を fps で割った秒数で進みます。
 - `bash master.sh crystal 1200 60` は 4K の背景付き MP4 を build/masters に出力します。reaction、film、surface にも対応します。格子計算は解像度に応じて画角が変わります。
-- 生成動画は Git 管理外です。verify_movies.py は既定の47本を全フレーム復号し、解像度・fps・枚数・縮小画像の変化を調べます。MOV ではアルファ平面を検査します。
+- 生成動画は Git 管理外です。verify_movies.py は既定の47本を全フレーム復号し、解像度・fps・枚数・縮小画像の変化を調べます。隣接フレーム差分の平均/最大と、完全に同じ画像が続いた最長フレーム数も診断表示します（この値は効果ごとの静止を許すため、合否判定には使いません）。MOV ではアルファ平面を検査します。
 
 ### 53秒の作品集を再生成
 
