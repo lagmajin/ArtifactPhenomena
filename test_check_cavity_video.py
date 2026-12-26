@@ -1,8 +1,10 @@
 import unittest
 
 import numpy as np
+import cv2
 
 from tools.check_cavity_video import dark_region_probe, timing_note
+from tools.cavity_measure import measure_frame, summarize
 
 
 class CameraTimingTests(unittest.TestCase):
@@ -21,6 +23,31 @@ class CameraTimingTests(unittest.TestCase):
         area, bbox = dark_region_probe(gray, 128)
         self.assertEqual(bbox, (8, 10, 10, 10))
         self.assertEqual(area, 81)
+
+    def test_radius_measurement_and_border_rejection(self):
+        gray = np.full((192, 192), 255, dtype=np.uint8)
+        cv2.circle(gray, (96, 96), 30, 0, -1)
+        result = measure_frame(gray, 128)
+        self.assertIsNotNone(result)
+        radius_m, area, bbox = result
+        self.assertEqual(bbox, (66, 66, 61, 61))
+        self.assertAlmostEqual(radius_m, (area * 69.9e-6 * 69.6e-6 / np.pi)**0.5)
+        gray[:, :70] = 0
+        self.assertIsNone(measure_frame(gray, 128))
+
+    def test_peak_time_and_model_start(self):
+        measurements = [{t: None for t in (64, 128, 192)} for _ in range(90)]
+        for i in range(20, 26):
+            radius = 0.003 - (i - 20) * 0.0001
+            measurements[i] = {t: (radius, 1000, (1, 1, 40, 40)) for t in (64, 128, 192)}
+        peak, radius, rows = summarize(measurements)
+        self.assertEqual(peak, 20)
+        self.assertEqual(radius, 0.003)
+        self.assertEqual(rows[0][1], 0)
+        self.assertAlmostEqual(rows[0][3], 0.003199)
+        self.assertAlmostEqual(rows[1][1], 5 / 100000)
+        measurements[22][128] = None
+        self.assertEqual(len(summarize(measurements)[2]), 1)
 
 
 if __name__ == "__main__":

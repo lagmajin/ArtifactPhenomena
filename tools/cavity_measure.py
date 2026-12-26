@@ -1,0 +1,58 @@
+"""Exploratory threshold measurements for cavity00005's backlit video.
+
+The largest dark contour is not guaranteed to be the liquid/gas interface.
+No camera calibration uncertainty or optical edge correction is applied.
+"""
+import math
+
+import cv2
+
+from tools.rayleigh_reference import radius_at_time
+
+THRESHOLDS = (64, 128, 192)
+PIXEL_X_M = 69.9e-6
+PIXEL_Y_M = 69.6e-6
+RECORD_FPS = 100000
+
+
+def measure_frame(gray, threshold):
+    """Equivalent radius and contour properties, or None for a border component."""
+    mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY_INV)[1]
+    contours = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0]
+    if not contours:
+        return None
+    contour = max(contours, key=cv2.contourArea)
+    area = cv2.contourArea(contour)
+    x, y, width, height = cv2.boundingRect(contour)
+    h, w = gray.shape
+    if area < 100 or x == 0 or y == 0 or x + width >= w or y + height >= h:
+        return None
+    radius_m = math.sqrt(area * PIXEL_X_M * PIXEL_Y_M / math.pi)
+    return radius_m, area, (x, y, width, height)
+
+
+def summarize(measurements):
+    """Use a fixed 0..89 search window and only pre-collapse sample rows."""
+    valid = [(i, row[128]) for i, row in enumerate(measurements[:90]) if row[128] is not None]
+    if not valid:
+        raise ValueError("no qualifying dark region in the search window")
+    peak, measurement = max(valid, key=lambda item: item[1][0])
+    r0_m = 3.199e-3  # independent measured maximum from the experiment log
+    speed = math.sqrt(77090 / 996.8)  # measured pressure, assumed 26 C density
+    time_scale = r0_m / speed
+    rows = []
+    for frame in range(peak, min(len(measurements), 90)):
+        record = measurements[frame]
+        if record[128] is None:
+            break  # do not jump across an undetected interval into a rebound
+        if (frame - peak) % 5:
+            continue
+        if any(record[threshold] is None for threshold in THRESHOLDS):
+            continue
+        tau = ((frame - peak) / RECORD_FPS) / time_scale
+        if tau >= 0.9:
+            continue  # restrict to the previously checked numerical range
+        model_m = r0_m * radius_at_time(tau, 0.0025)
+        radii = tuple(record[threshold][0] for threshold in THRESHOLDS)
+        rows.append((frame, (frame - peak) / RECORD_FPS, radii, model_m))
+    return peak, measurement[0], rows

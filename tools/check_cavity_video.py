@@ -10,6 +10,7 @@ from pathlib import Path
 
 import cv2
 from remotezip import RemoteZip
+from tools.cavity_measure import THRESHOLDS, measure_frame, summarize
 
 
 URL = ("https://zenodo.org/api/records/5733740/files/"
@@ -41,6 +42,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--probe", action="store_true",
                         help="print exploratory dark-region statistics every 25 frames")
+    parser.add_argument("--measure", action="store_true",
+                        help="print preliminary threshold radius comparison")
     args = parser.parse_args()
     with RemoteZip(URL, timeout=120) as archive:
         info = archive.getinfo(MEMBER)
@@ -65,12 +68,17 @@ def main():
                 width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
                 height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
                 count = 0
+                measurements = []
                 while True:
                     ok, frame = capture.read()
                     if not ok:
                         break
                     if frame.shape[:2] != (height, width):
                         raise RuntimeError("frame dimensions changed")
+                    if args.measure and count < 90:
+                        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                        measurements.append({threshold: measure_frame(gray, threshold)
+                                             for threshold in THRESHOLDS})
                     if args.probe and count % 25 == 0:
                         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
                         probes = []
@@ -91,6 +99,14 @@ def main():
                 print(timing_note(fps), flush=True)
                 if (width, height, count) != (192, 192, 550):
                     raise RuntimeError("decoded dimensions or count differ from camera log")
+                if args.measure:
+                    peak, radius, rows = summarize(measurements)
+                    print(f"PRELIMINARY peak_frame={peak} threshold128_radius_mm={radius*1000:.6f}")
+                    print("frame dt_us radius64_mm radius128_mm radius192_mm model_mm")
+                    for index, time_s, radii, model_m in rows:
+                        print(f"{index} {time_s*1e6:.1f} "
+                              + " ".join(f"{r*1000:.6f}" for r in radii)
+                              + f" {model_m*1000:.6f}")
             finally:
                 capture.release()
 
