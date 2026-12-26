@@ -18,6 +18,7 @@ check: all build/test
 	python3 test_cli.py
 	python3 test_verify_movies.py
 	python3 test_rayleigh_reference.py
+	python3 test_bubble_mesh.py
 
 .PHONY: stress check-movies gpu-parity
 stress: build/stress
