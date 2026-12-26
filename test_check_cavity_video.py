@@ -1,9 +1,11 @@
 import unittest
+import tempfile
+from pathlib import Path
 
 import numpy as np
 import cv2
 
-from tools.check_cavity_video import dark_region_probe, timing_note
+from tools.check_cavity_video import dark_region_probe, timing_note, write_contact_sheet
 from tools.cavity_measure import measure_frame, model_radius_m, summarize, threshold_peaks
 
 
@@ -65,6 +67,19 @@ class CameraTimingTests(unittest.TestCase):
         self.assertEqual(peaks[64], (1, 0.003))
         self.assertIsNone(peaks[128])
         self.assertEqual(peaks[192], (0, 0.003))
+
+    def test_contact_sheet_wont_overwrite(self):
+        frame = np.full((192, 192, 3), 255, dtype=np.uint8)
+        cv2.circle(frame, (96, 96), 30, (0, 0, 0), -1)
+        approved = Path.home() / "AppData/Local/Temp/opencode"
+        with tempfile.TemporaryDirectory(dir=str(approved) if approved.is_dir() else None) as temp:
+            path = Path(temp) / "audit.png"
+            write_contact_sheet(path, [(35, frame)])
+            original = path.read_bytes()
+            self.assertTrue(original.startswith(b"\x89PNG"))
+            with self.assertRaises(FileExistsError):
+                write_contact_sheet(path, [(35, frame)])
+            self.assertEqual(path.read_bytes(), original)
 
 
 if __name__ == "__main__":
