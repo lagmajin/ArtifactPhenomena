@@ -4,7 +4,7 @@ import numpy as np
 import cv2
 
 from tools.check_cavity_video import dark_region_probe, timing_note
-from tools.cavity_measure import measure_frame, model_radius_m, summarize
+from tools.cavity_measure import measure_frame, model_radius_m, summarize, threshold_peaks
 
 
 class CameraTimingTests(unittest.TestCase):
@@ -55,6 +55,16 @@ class CameraTimingTests(unittest.TestCase):
         self.assertGreater(model_radius_m(0.00030), model_radius_m(0.00031))
         with self.assertRaises(ValueError):
             model_radius_m(-0.00001)
+
+    def test_peak_by_threshold(self):
+        rows = [
+            {64: (0.002, 100, (1, 1, 1, 1)), 128: None, 192: (0.003, 100, (1, 1, 1, 1))},
+            {64: (0.003, 100, (1, 1, 1, 1)), 128: None, 192: (0.002, 100, (1, 1, 1, 1))},
+        ]
+        peaks = threshold_peaks(rows)
+        self.assertEqual(peaks[64], (1, 0.003))
+        self.assertIsNone(peaks[128])
+        self.assertEqual(peaks[192], (0, 0.003))
 
 
 if __name__ == "__main__":

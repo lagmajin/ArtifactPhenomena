@@ -41,6 +41,16 @@ def measure_frame(gray, threshold):
     return radius_m, area, (x, y, width, height)
 
 
+def threshold_peaks(measurements):
+    """Return each threshold's largest accepted contour in the fixed window."""
+    peaks = {}
+    for threshold in THRESHOLDS:
+        valid = [(i, row[threshold][0]) for i, row in enumerate(measurements[:90])
+                 if row[threshold] is not None]
+        peaks[threshold] = max(valid, key=lambda item: item[1]) if valid else None
+    return peaks
+
+
 def summarize(measurements):
     """Use a fixed 0..89 search window and only pre-collapse sample rows."""
     valid = [(i, row[128]) for i, row in enumerate(measurements[:90]) if row[128] is not None]

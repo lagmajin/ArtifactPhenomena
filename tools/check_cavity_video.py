@@ -11,7 +11,7 @@ from pathlib import Path
 import cv2
 from remotezip import RemoteZip
 from tools.cavity_measure import RECORD_FPS as MEASURE_FPS
-from tools.cavity_measure import THRESHOLDS, measure_frame, model_radius_m, summarize
+from tools.cavity_measure import THRESHOLDS, measure_frame, model_radius_m, summarize, threshold_peaks
 
 
 URL = ("https://zenodo.org/api/records/5733740/files/"
@@ -101,6 +101,13 @@ def main():
                 if (width, height, count) != (192, 192, 550):
                     raise RuntimeError("decoded dimensions or count differ from camera log")
                 if args.measure:
+                    for threshold, result in threshold_peaks(measurements).items():
+                        if result is None:
+                            print(f"threshold={threshold} peak=not_detected")
+                        else:
+                            index, radius = result
+                            print(f"threshold={threshold} peak_frame={index} "
+                                  f"peak_radius_mm={radius*1000:.6f}")
                     peak, radius, rows = summarize(measurements)
                     print(f"PRELIMINARY peak_frame={peak} threshold128_radius_mm={radius*1000:.6f}")
                     print("frame dt_us radius64_mm radius128_mm radius192_mm model_mm "
