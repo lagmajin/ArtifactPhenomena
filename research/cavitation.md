@@ -81,7 +81,22 @@ python3 test_rayleigh_reference.py
 2. Obreschkowほか, **The quest for the most spherical bubble: experimental setup and data overview**, Experiments in Fluids 54, 1503 (2013), [DOI](https://doi.org/10.1007/s00348-013-1503-9)、[著者版§4](https://arxiv.org/html/1303.4872v1)。247気泡の個別ログ・圧力記録・動画の構成を説明し、一部は記録欠落があると記載する。
 3. Obreschkow, Tinguely, Dorsaz, Kobel, de Bosset & Farhat, **Cavitation Bubble Data (Parabolic Flights, 2010)**, Zenodo (2021), [DOI 10.5281/zenodo.5733740](https://doi.org/10.5281/zenodo.5733740)、[メタデータAPI](https://zenodo.org/api/records/5733740)。247件の高速度動画・時間分解圧力・補助データ。APIに `access_right=open` と `license=cc-by-4.0` の記載がある。利用・再配布時は著者表示、リンク、変更の表示など[CC BY 4.0の条件](https://creativecommons.org/licenses/by/4.0/)を確認する。
 
-Zenodo記録の5個のZIPはそれぞれ約1.36〜3.46 GB。今回取得したのは公開メタデータのみで、ZIP、動画、データのコピーはしていない。2012年論文の個別気泡に対応するZenodoのID、映像の校正情報、および半径時系列の機械可読データの有無は**未確認**。247件すべてが微小重力ではない。
+Zenodo記録の5個のZIPはそれぞれ約1.36〜3.46 GB。公開メタデータとZIPの部分的な内容を調査したが、ZIP全体や動画は保存していない。2012年論文の個別気泡に対応するZenodoのID、映像の校正情報、および半径時系列の機械可読データの有無は**未確認**。247件すべてが微小重力ではない。
+
+#### 大容量ZIPからの個別ログ取得方法の確認
+
+`cavities_00001_to_00050.zip`（1,363,367,233 bytes）のZenodo API配信に対しHTTP Rangeを試し、`206 Partial Content` と指定した `Content-Range` を確認した。Pythonの任意依存 `remotezip` を使ってZIP全体を保存せず中央ディレクトリを読み、688エントリの一覧が得られた。個別ログもRangeで読み出せるか、候補の条件と合わせて確認中。Macのメタデータ `__MACOSX/` は本来のログと区別する。
+
+```python
+from remotezip import RemoteZip  # 別途インストールが必要
+url = "https://zenodo.org/api/records/5733740/files/cavities_00001_to_00050.zip/content"
+with RemoteZip(url, timeout=45) as archive:
+    logs = [name for name in archive.namelist()
+            if name.endswith("_log.txt") and not name.startswith("__MACOSX/")]
+    print(len(logs), logs[:5])
+```
+
+Rangeへの対応は今後のサーバ設定・接続環境で変わり得る。ログ・動画の取得前に、応答が部分取得であること、対象サイズ、ライセンス、取得先と保存場所を確認する。この一覧の取得だけでは微小重力の候補、校正値、動画の読取可能性を検証できない。
 
 ### 個別ID・ログ・時刻原点の追加調査
 
