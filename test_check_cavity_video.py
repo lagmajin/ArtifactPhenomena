@@ -6,7 +6,8 @@ import numpy as np
 import cv2
 
 from tools.check_cavity_video import dark_region_probe, timing_note, write_contact_sheet
-from tools.cavity_measure import bounding_aspect, measure_frame, model_radius_m, summarize, threshold_peaks
+from tools.cavity_measure import (bounding_aspect, measure_frame, model_radius_m,
+                                  residual_stats, summarize, threshold_peaks)
 
 
 class CameraTimingTests(unittest.TestCase):
@@ -63,6 +64,18 @@ class CameraTimingTests(unittest.TestCase):
         self.assertAlmostEqual(bounding_aspect((0, 0, 50, 100)), 69.9/(2*69.6))
         with self.assertRaises(ValueError):
             bounding_aspect((0, 0, 0, 100))
+
+    def test_residual_summary(self):
+        rows = [(35, 0.0, (0.002, 0.003, 0.004), 0.003),
+                (40, 0.00005, (0.001, 0.002, 0.003), 0.003)]
+        stats = residual_stats(rows, 128)
+        self.assertEqual(stats["count"], 2)
+        self.assertAlmostEqual(stats["mean_m"], -0.0005)
+        self.assertAlmostEqual(stats["rmse_m"], (0.000001 / 2)**0.5)
+        self.assertAlmostEqual(stats["max_abs_m"], 0.001)
+        for bad_rows, threshold in (([], 128), (rows, 127)):
+            with self.assertRaises(ValueError):
+                residual_stats(bad_rows, threshold)
 
     def test_peak_by_threshold(self):
         rows = [

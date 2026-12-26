@@ -13,7 +13,7 @@ import numpy as np
 from remotezip import RemoteZip
 from tools.cavity_measure import RECORD_FPS as MEASURE_FPS
 from tools.cavity_measure import (THRESHOLDS, bounding_aspect, measure_frame,
-                                  model_radius_m, summarize, threshold_peaks)
+                                  model_radius_m, residual_stats, summarize, threshold_peaks)
 
 
 URL = ("https://zenodo.org/api/records/5733740/files/"
@@ -165,6 +165,13 @@ def main():
                               + " ".join(f"{r*1000:.6f}" for r in radii)
                               + f" {model_m*1000:.6f} " + " ".join(shifted)
                               + f" {bounding_aspect(measurements[index][128][2]):.6f}")
+                    if rows:
+                        for threshold in THRESHOLDS:
+                            stats = residual_stats(rows, threshold)
+                            print(f"threshold={threshold} samples={stats['count']} "
+                                  f"mean_residual_mm={stats['mean_m']*1000:.6f} "
+                                  f"rmse_mm={stats['rmse_m']*1000:.6f} "
+                                  f"max_abs_mm={stats['max_abs_m']*1000:.6f}")
                 if args.sheet:
                     write_contact_sheet(args.sheet, samples)
                     print(f"contact sheet: {args.sheet}", flush=True)

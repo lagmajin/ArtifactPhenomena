@@ -59,6 +59,20 @@ def threshold_peaks(measurements):
     return peaks
 
 
+def residual_stats(rows, threshold):
+    """Summarize observed-minus-model radius in metres, without uncertainty."""
+    if threshold not in THRESHOLDS or not rows:
+        raise ValueError("threshold must be supported and rows must not be empty")
+    index = THRESHOLDS.index(threshold)
+    residuals = [radii[index] - model for _, _, radii, model in rows]
+    return {
+        "count": len(residuals),
+        "mean_m": sum(residuals) / len(residuals),
+        "rmse_m": math.sqrt(sum(value*value for value in residuals) / len(residuals)),
+        "max_abs_m": max(abs(value) for value in residuals),
+    }
+
+
 def summarize(measurements):
     """Use a fixed 0..89 search window and only pre-collapse sample rows."""
     valid = [(i, row[128]) for i, row in enumerate(measurements[:90]) if row[128] is not None]
