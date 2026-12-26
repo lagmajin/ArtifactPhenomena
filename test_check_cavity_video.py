@@ -6,7 +6,7 @@ import numpy as np
 import cv2
 
 from tools.check_cavity_video import dark_region_probe, timing_note, write_contact_sheet
-from tools.cavity_measure import measure_frame, model_radius_m, summarize, threshold_peaks
+from tools.cavity_measure import bounding_aspect, measure_frame, model_radius_m, summarize, threshold_peaks
 
 
 class CameraTimingTests(unittest.TestCase):
@@ -57,6 +57,12 @@ class CameraTimingTests(unittest.TestCase):
         self.assertGreater(model_radius_m(0.00030), model_radius_m(0.00031))
         with self.assertRaises(ValueError):
             model_radius_m(-0.00001)
+
+    def test_bbox_aspect_uses_both_pixel_scales(self):
+        self.assertAlmostEqual(bounding_aspect((0, 0, 100, 100)), 69.9/69.6)
+        self.assertAlmostEqual(bounding_aspect((0, 0, 50, 100)), 69.9/(2*69.6))
+        with self.assertRaises(ValueError):
+            bounding_aspect((0, 0, 0, 100))
 
     def test_peak_by_threshold(self):
         rows = [

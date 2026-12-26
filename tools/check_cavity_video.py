@@ -12,7 +12,8 @@ import cv2
 import numpy as np
 from remotezip import RemoteZip
 from tools.cavity_measure import RECORD_FPS as MEASURE_FPS
-from tools.cavity_measure import THRESHOLDS, measure_frame, model_radius_m, summarize, threshold_peaks
+from tools.cavity_measure import (THRESHOLDS, bounding_aspect, measure_frame,
+                                  model_radius_m, summarize, threshold_peaks)
 
 
 URL = ("https://zenodo.org/api/records/5733740/files/"
@@ -151,7 +152,8 @@ def main():
                     peak, radius, rows = summarize(measurements)
                     print(f"PRELIMINARY peak_frame={peak} threshold128_radius_mm={radius*1000:.6f}")
                     print("frame dt_us radius64_mm radius128_mm radius192_mm model_mm "
-                          "model_if_time_minus_1frame_mm model_if_time_plus_1frame_mm")
+                          "model_if_time_minus_1frame_mm model_if_time_plus_1frame_mm "
+                          "threshold128_bbox_aspect_xy")
                     for index, time_s, radii, model_m in rows:
                         shifted = []
                         for t in (time_s - 1/MEASURE_FPS, time_s + 1/MEASURE_FPS):
@@ -161,7 +163,8 @@ def main():
                                 shifted.append("n/a")
                         print(f"{index} {time_s*1e6:.1f} "
                               + " ".join(f"{r*1000:.6f}" for r in radii)
-                              + f" {model_m*1000:.6f} " + " ".join(shifted))
+                              + f" {model_m*1000:.6f} " + " ".join(shifted)
+                              + f" {bounding_aspect(measurements[index][128][2]):.6f}")
                 if args.sheet:
                     write_contact_sheet(args.sheet, samples)
                     print(f"contact sheet: {args.sheet}", flush=True)

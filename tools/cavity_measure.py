@@ -15,6 +15,14 @@ PIXEL_Y_M = 69.6e-6
 RECORD_FPS = 100000
 
 
+def bounding_aspect(bbox):
+    """Approximate physical width/height, including pixel quantization."""
+    _, _, width, height = bbox
+    if width <= 0 or height <= 0:
+        raise ValueError("bounding box must have positive dimensions")
+    return width * PIXEL_X_M / (height * PIXEL_Y_M)
+
+
 def model_radius_m(time_s):
     """Ideal-model radius at elapsed physical time; density is an assumption."""
     r0_m = 3.199e-3
