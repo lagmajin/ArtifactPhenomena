@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from tools.rayleigh_reference import analytic_time, arrival_time
+from tools.rayleigh_reference import analytic_radius, analytic_time, arrival_time, radius_at_time
 
 
 class RayleighReferenceTests(unittest.TestCase):
@@ -24,6 +24,27 @@ class RayleighReferenceTests(unittest.TestCase):
                            (0.1, 1), (0.1, float("nan"))):
             with self.assertRaises(ValueError):
                 arrival_time(dt, target)
+
+    def test_radius_curve_converges(self):
+        times = (0.0, 0.3, 0.6, 0.85, 0.9)
+        reference = [analytic_radius(t) for t in times]
+        refined = [analytic_radius(t, intervals=8000) for t in times]
+        self.assertLess(max(abs(a-b) for a, b in zip(reference, refined)), 1e-9)
+        errors = [max(abs(radius_at_time(t, dt) - r)
+                      for t, r in zip(times, reference))
+                  for dt in (0.01, 0.005, 0.0025)]
+        self.assertGreater(errors[0], errors[1])
+        self.assertGreater(errors[1], errors[2])
+        self.assertLess(errors[-1], 1e-5)
+        self.assertEqual(radius_at_time(0, 0.01), 1.0)
+
+    def test_invalid_curve_inputs(self):
+        for time, dt in ((-1, 0.01), (1, 0.01), (0.3, 0),
+                         (float("nan"), 0.01)):
+            with self.assertRaises(ValueError):
+                radius_at_time(time, dt)
+        with self.assertRaises(ValueError):
+            analytic_radius(float("nan"))
 
 
 if __name__ == "__main__":

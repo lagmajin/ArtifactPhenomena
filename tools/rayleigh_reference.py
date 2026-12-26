@@ -69,11 +69,54 @@ def analytic_time(target, intervals=20000):
     return total * step / 3
 
 
+def radius_at_time(time, dt):
+    """Integrate to a requested dimensionless time, shortening the last step."""
+    if not (math.isfinite(time) and 0 <= time < 0.9146813565 and
+            math.isfinite(dt) and dt > 0):
+        raise ValueError("time must precede collapse and dt must be positive")
+    radius, velocity = 1.0, 0.0
+    steps = int(time / dt)
+    for _ in range(steps):
+        radius, velocity = rk4(radius, velocity, dt)
+    remainder = time - steps * dt
+    if remainder > 0:
+        radius, velocity = rk4(radius, velocity, remainder)
+    return radius
+
+
+def analytic_radius(time, intervals=4000):
+    """Invert the first-integral travel time using bisection."""
+    if not (math.isfinite(time) and 0 <= time < analytic_time(0, intervals)):
+        raise ValueError("time must be nonnegative and precede collapse")
+    if time == 0:
+        return 1.0
+    lower, upper = 0.0, 1.0
+    for _ in range(40):
+        radius = (lower + upper) / 2
+        if analytic_time(radius, intervals) > time:
+            lower = radius
+        else:
+            upper = radius
+    return (lower + upper) / 2
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", type=float, default=0.1)
     parser.add_argument("--dt", type=float, default=0.001)
+    parser.add_argument("--curve", action="store_true",
+                        help="compare radius at multiple dimensionless times")
     args = parser.parse_args()
+    if args.curve:
+        times = (0.0, 0.3, 0.6, 0.85, 0.9)
+        reference = [analytic_radius(t) for t in times]
+        print("time reference_radius " + " ".join(
+            f"error_dt={dt:g}" for dt in (args.dt, args.dt/2, args.dt/4)))
+        for t, r in zip(times, reference):
+            errors = [abs(radius_at_time(t, dt) - r)
+                      for dt in (args.dt, args.dt/2, args.dt/4)]
+            print(f"{t:.2f} {r:.10f} " + " ".join(f"{e:.3g}" for e in errors))
+        return
     reference = analytic_time(args.target)
     print(f"target R/R0={args.target:g}, quadrature time={reference:.10f}")
     for dt in (args.dt, args.dt/2, args.dt/4):
