@@ -19,7 +19,16 @@ from tools.cavity_measure import (THRESHOLDS, bounding_aspect, measure_frame,
 URL = ("https://zenodo.org/api/records/5733740/files/"
        "cavities_00001_to_00050.zip/content")
 MEMBER_SIZES = {"00005": (8705332, 20292608), "00006": (8885270, 20292608)}
+CAMERA_GEOMETRY = {"00005": (192, 192, 550), "00006": (192, 192, 550)}
 RECORD_FPS = 100000
+
+
+def check_geometry(case, width, height, decoded_frames):
+    """Compare the decoded video against the case's camera log."""
+    if case not in CAMERA_GEOMETRY:
+        raise ValueError("unknown cavity case")
+    if (width, height, decoded_frames) != CAMERA_GEOMETRY[case]:
+        raise RuntimeError("decoded dimensions or count differ from camera log")
 
 
 def timing_note(container_fps, record_fps=RECORD_FPS):
@@ -141,8 +150,7 @@ def main():
                       f"container_fps={fps:g} declared_frames={declared} decoded_frames={count}",
                       flush=True)
                 print(timing_note(fps), flush=True)
-                if args.cavity == "00005" and (width, height, count) != (192, 192, 550):
-                    raise RuntimeError("decoded dimensions or count differ from camera log")
+                check_geometry(args.cavity, width, height, count)
                 if args.measure:
                     for threshold, result in threshold_peaks(measurements).items():
                         if result is None:

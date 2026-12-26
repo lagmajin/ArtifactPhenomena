@@ -5,12 +5,20 @@ from pathlib import Path
 import numpy as np
 import cv2
 
-from tools.check_cavity_video import dark_region_probe, timing_note, write_contact_sheet
+from tools.check_cavity_video import check_geometry, dark_region_probe, timing_note, write_contact_sheet
 from tools.cavity_measure import (bounding_aspect, measure_frame, model_radius_m,
                                   residual_stats, summarize, threshold_peaks)
 
 
 class CameraTimingTests(unittest.TestCase):
+    def test_both_case_geometry(self):
+        for case in ("00005", "00006"):
+            check_geometry(case, 192, 192, 550)
+            with self.assertRaises(RuntimeError):
+                check_geometry(case, 192, 192, 549)
+        with self.assertRaises(ValueError):
+            check_geometry("unknown", 192, 192, 550)
+
     def test_container_rate_is_not_acquisition_rate(self):
         message = timing_note(20)
         self.assertIn("WARNING", message)
