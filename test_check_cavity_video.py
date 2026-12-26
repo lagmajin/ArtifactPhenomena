@@ -8,6 +8,7 @@ import cv2
 from tools.check_cavity_video import check_geometry, dark_region_probe, timing_note, write_contact_sheet
 from tools.cavity_measure import (bounding_aspect, measure_frame, model_radius_m,
                                   residual_stats, summarize, threshold_peaks)
+from tools.cavity_time_sensitivity import compare, load_measurements
 
 
 class CameraTimingTests(unittest.TestCase):
@@ -88,6 +89,19 @@ class CameraTimingTests(unittest.TestCase):
         for bad_rows, threshold in (([], 128), (rows, 127)):
             with self.assertRaises(ValueError):
                 residual_stats(bad_rows, threshold)
+
+    def test_time_sensitivity_uses_same_six_samples(self):
+        rows = load_measurements()
+        for case in ("00005", "00006"):
+            for threshold in (64, 128, 192):
+                for shift in (-10, 0, 10):
+                    stats = compare(rows, case, shift, threshold)
+                    self.assertEqual(stats["count"], 6)
+                    self.assertGreaterEqual(stats["rmse_m"], 0)
+        with self.assertRaises(ValueError):
+            compare(rows[:-1], "00006", 0, 128)
+        with self.assertRaises(ValueError):
+            compare(rows, "00005", 20, 128)
 
     def test_peak_by_threshold(self):
         rows = [
