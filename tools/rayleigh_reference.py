@@ -69,8 +69,8 @@ def analytic_time(target, intervals=20000):
     return total * step / 3
 
 
-def radius_at_time(time, dt):
-    """Integrate to a requested dimensionless time, shortening the last step."""
+def state_at_time(time, dt):
+    """Return dimensionless radius and velocity at the requested time."""
     if not (math.isfinite(time) and 0 <= time < 0.9146813565 and
             math.isfinite(dt) and dt > 0):
         raise ValueError("time must precede collapse and dt must be positive")
@@ -81,7 +81,12 @@ def radius_at_time(time, dt):
     remainder = time - steps * dt
     if remainder > 0:
         radius, velocity = rk4(radius, velocity, remainder)
-    return radius
+    return radius, velocity
+
+
+def radius_at_time(time, dt):
+    """Integrate to a requested dimensionless time, shortening the last step."""
+    return state_at_time(time, dt)[0]
 
 
 def analytic_radius(time, intervals=4000):
